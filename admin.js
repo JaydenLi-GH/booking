@@ -175,7 +175,7 @@ async function services() {
 /* ---------- 設定 ---------- */
 async function settings() {
   const [s] = await db('settings', 'id=eq.1');
-  const text = [['display_name', '顯示名稱'], ['headline', '名稱下方的介紹'], ['location_name', '地點名稱'], ['address', '地址'], ['line_url', 'LINE 官方帳號連結（https:// 開頭）']];
+  const text = [['display_name', '顯示名稱'], ['job_title', '職稱（顯示在名稱旁邊）'], ['headline', '名稱下方的介紹（用｜分開）'], ['location_name', '地點名稱'], ['address', '地址'], ['line_url', 'LINE 官方帳號連結（https:// 開頭）']];
   const nums = [['deadline_days', '最後預約時間：上課前幾天（0 = 當天）', 0, 14], ['max_days_ahead', '最遠開放幾天內', 1, 90], ['cancel_hours', '上課前幾小時截止線上取消', 0, 168], ['buffer_min', '兩堂之間保留幾分鐘', 0, 120]];
   return (el) => {
     show(el, html`<section><h2>設定</h2><form class="cols"><label class="check wide"><input type="checkbox" name="booking_open" ${s.booking_open ? 'checked' : ''}>開放線上預約（取消勾選會暫停所有新預約）</label>
