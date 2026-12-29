@@ -1,5 +1,5 @@
-import qrcode from './qrcode.js?v=dff1cf63';
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso } from './common.js?v=dff1cf63';
+import qrcode from './qrcode.js?v=7fee1a85';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, partsPrice, partGroups } from './common.js?v=7fee1a85';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
@@ -46,7 +46,7 @@ function bookingPage(goto) {
     <p class="about" id="about"></p>
     <p class="rule"><b>最後預約時間</b>上課${before} ${cutTime()}</p>
     <div id="times"></div></section>`);
-  const about = () => show($('#about'), html`${service.description}<br><b>${service.price != null && '單堂 '}${money(service.price)}</b>${service.pack10_price != null && html`　<span class="nw">十堂 ${money(service.pack10_price)}（每堂 ${(service.pack10_price / 10).toLocaleString('en-US')}）</span>`}`);
+  const about = () => show($('#about'), html`${service.description}<br>${partsPrice(service.options) != null ? partGroups(service.options).map(([g, l]) => html`<b>${g || '部位'}</b>　${l.length > 1 && l.every((x) => x.price === l[0].price) ? `每個部位 ${money(l[0].price)}` : l.map((x) => `${x.name} ${money(x.price)}`).join('、')}<br>`) : ''}<b>${service.price != null && '單堂 '}${(service.price != null || partsPrice(service.options) == null) && money(service.price)}</b>${service.pack10_price != null && html`　<span class="nw">十堂 ${money(service.pack10_price)}（每堂 ${(service.pack10_price / 10).toLocaleString('en-US')}）</span>`}`);
   const durations = () => {
     const g = groups.find((x) => x.includes(service));
     show($('#durations'), g.length > 1 && html`<fieldset class="durations"><legend>選擇時間長度</legend><div class="opts">${g.map((x) => html`<label class="slot">
@@ -203,9 +203,9 @@ function openForm(d, p) {
   const dlg = document.createElement('dialog');
   dlg.setAttribute('aria-labelledby', 'dt');
   show(dlg, html`<form novalidate>
-    <header><h2 id="dt">${s.display_name}</h2><p>${ymd(d)} 週${wd(d)}</p><p class="muted">${service.name} <span class="nw">${service.duration_min} 分鐘</span> <span class="nw">${money(service.price)}</span></p></header>
+    <header><h2 id="dt">${s.display_name}</h2><p>${ymd(d)} 週${wd(d)}</p><p class="muted">${service.name} <span class="nw">${service.duration_min} 分鐘</span> <span class="nw" id="price"></span></p></header>
     <div class="pick wide"><b>時段</b><div id="opts" class="opts"></div></div>
-    ${service.options.length > 0 && html`<fieldset class="pick wide"><legend>部位（選填，可複選）</legend><div class="opts">${service.options.map((o) => html`<label class="slot"><input type="checkbox" name="part" value="${o}">${o}</label>`)}</div></fieldset>`}
+    ${partGroups(service.options).map(([g, l]) => html`<fieldset class="pick wide"><legend>${g || '部位'}（選填，可複選）</legend><div class="opts">${l.map((x) => html`<label class="slot"><input type="checkbox" name="part" value="${x.value}">${x.name}${x.price != null && html` <small>$${x.price}</small>`}</label>`)}</div></fieldset>`)}
     <label><span>姓名 <i>*</i></span><input name="name" autocomplete="name" maxlength="40" required></label>
     <label><span>手機 <i>*</i></span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0912345678" maxlength="20" required></label>
     <label class="wide">LINE ID（選填）<input name="line" maxlength="60" autocapitalize="off"></label>
@@ -225,6 +225,11 @@ function openForm(d, p) {
     dlg.querySelectorAll('[name=t]').forEach((r) => r.onchange = () => { picked = r.value; });
   };
   options();
+  const showPrice = () => {
+    const sum = partsPrice(new FormData(form).getAll('part'));
+    $('#price', dlg).textContent = sum != null ? `合計 ${money(sum)}` : service.price == null && partsPrice(service.options) != null ? '依部位計價' : money(service.price);
+  };
+  form.querySelectorAll('[name=part]').forEach((c) => c.onchange = showPrice); showPrice();
   const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'nearest' }); };
   $('#close', dlg).onclick = () => dlg.close();
   dlg.onclose = () => dlg.remove();

@@ -1,4 +1,4 @@
-import { API, KEY } from './config.js?v=dff1cf63';
+import { API, KEY } from './config.js?v=7fee1a85';
 
 // html`` 會自動跳脫所有插入的文字，避免客人輸入的內容被當成程式執行
 class Safe { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -53,6 +53,13 @@ export const wd = (d) => WD[weekday(d)];
 export const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`;
 export const hm = (t) => new Date(t).toLocaleTimeString('en-GB', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 export const when = (a, b) => `${md(dayOf(a))}（${wd(dayOf(a))}）${hm(a)}–${hm(b)}`;
+// 部位寫成「白貼 腳踝 $100」：種類、名稱、價格（種類和價格可省略）
+export const part = (o) => {
+  const [, text, price] = o.match(/^(.*?)(?:\s*\$(\d+))?$/), i = text.indexOf(' ');
+  return { value: o, group: i > 0 ? text.slice(0, i) : '', name: text.slice(i + 1), price: price ? +price : null };
+};
+export const partsPrice = (list) => { const p = list.map(part).filter((x) => x.price != null); return p.length ? p.reduce((a, x) => a + x.price, 0) : null; };
+export const partGroups = (list) => { const g = new Map(); list.map(part).forEach((x) => g.set(x.group, [...(g.get(x.group) || []), x])); return [...g]; };
 export const money = (p) => p == null ? '費用請洽詢' : `NT$ ${p.toLocaleString('en-US')}`;
 export const ymd = (d) => d.replaceAll('-', '/');
 export const toIso = (d, t) => `${d}T${t}:00+08:00`;
