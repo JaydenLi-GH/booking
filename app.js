@@ -1,5 +1,5 @@
-import qrcode from './qrcode.js?v=b4a99c45';
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partGroups } from './common.js?v=b4a99c45';
+import qrcode from './qrcode.js?v=65eca591';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partGroups } from './common.js?v=65eca591';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
@@ -28,6 +28,9 @@ const cutTime = () => site.settings.deadline_time.slice(0, 5);
 const deadline = (d) => `${ymd(addDays(d, -site.settings.deadline_days))} ${cutTime()}`;
 const closed = (d) => Date.now() > +new Date(toIso(addDays(d, -site.settings.deadline_days), cutTime()));
 const inCell = (d, p) => slots.filter((t) => dayOf(t) === d && +hm(t).slice(0, 2) >= PERIODS[p][1] && +hm(t).slice(0, 2) < PERIODS[p][2]);
+
+// 依部位計價的項目（貼紮）不顯示分鐘數
+const byPart = () => partsPrice(service.options) != null;
 
 function bookingPage(goto) {
   const s = site.settings;
@@ -113,7 +116,7 @@ function openWait(d, p) {
   const dlg = document.createElement('dialog');
   dlg.setAttribute('aria-labelledby', 'dt');
   show(dlg, html`<form novalidate>
-    <header><h2 id="dt">候補通知</h2><p>${ymd(d)} 週${wd(d)} ${PERIODS[p][0]}</p><p class="muted">${service.name} <span class="nw">${service.duration_min} 分鐘</span></p></header>
+    <header><h2 id="dt">候補通知</h2><p>${ymd(d)} 週${wd(d)} ${PERIODS[p][0]}</p><p class="muted">${service.name} ${!byPart() && html`<span class="nw">${service.duration_min} 分鐘</span>`}</p></header>
     <p class="wide">這個時段已約滿。有人取消時會用 LINE 通知你，收到後請盡快預約：同時段的候補者會一起收到通知，先完成預約的人優先。</p>
     <label><span>姓名 <i>*</i></span><input name="name" autocomplete="name" maxlength="40" required></label>
     <label><span>手機 <i>*</i></span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0912345678" maxlength="20" required></label>
@@ -203,7 +206,7 @@ function openForm(d, p) {
   const dlg = document.createElement('dialog');
   dlg.setAttribute('aria-labelledby', 'dt');
   show(dlg, html`<form novalidate>
-    <header><h2 id="dt">${s.display_name}</h2><p>${ymd(d)} 週${wd(d)}</p><p class="muted">${service.name} <span class="nw">${service.duration_min} 分鐘</span> <span class="nw" id="price"></span></p></header>
+    <header><h2 id="dt">${s.display_name}</h2><p>${ymd(d)} 週${wd(d)}</p><p class="muted">${service.name} ${!byPart() && html`<span class="nw">${service.duration_min} 分鐘</span>`} <span class="nw" id="price"></span></p></header>
     <div class="pick wide"><b>時段</b><div id="opts" class="opts"></div></div>
     ${partGroups(service.options).map(([g, l]) => html`<fieldset class="pick wide"><legend>${g || '部位'}（選填，可複選）</legend><div class="opts">${l.map((x) => html`<label class="slot"><input type="checkbox" name="part" value="${x.value}">${x.name}${x.price != null && html` <small>$${x.price}</small>`}</label>`)}</div></fieldset>`)}
     <div id="sides" class="wide" hidden></div>
