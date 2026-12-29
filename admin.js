@@ -1,4 +1,4 @@
-import { $, html, show, api, rpc, today, addDays, wd, md, hm, when, money, dayOf, toIso } from './common.js?v=7fee1a85';
+import { $, html, show, api, rpc, today, addDays, wd, md, hm, when, money, dayOf, toIso } from './common.js?v=9bc9b979';
 
 const app = $('#app');
 let session = JSON.parse(localStorage.getItem('session') || 'null'), tab = 'bookings', openDay = today();

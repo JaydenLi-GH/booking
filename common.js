@@ -1,4 +1,4 @@
-import { API, KEY } from './config.js?v=7fee1a85';
+import { API, KEY } from './config.js?v=9bc9b979';
 
 // html`` 會自動跳脫所有插入的文字，避免客人輸入的內容被當成程式執行
 class Safe { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -58,7 +58,11 @@ export const part = (o) => {
   const [, text, price] = o.match(/^(.*?)(?:\s*\$(\d+))?$/), i = text.indexOf(' ');
   return { value: o, group: i > 0 ? text.slice(0, i) : '', name: text.slice(i + 1), price: price ? +price : null };
 };
-export const partsPrice = (list) => { const p = list.map(part).filter((x) => x.price != null); return p.length ? p.reduce((a, x) => a + x.price, 0) : null; };
+// 選好的部位後面可以加「 雙側」，價格算兩份
+export const partsPrice = (list) => {
+  const p = list.map((o) => (o.endsWith(' 雙側') ? [part(o.slice(0, -3)).price, 2] : [part(o).price, 1])).filter(([x]) => x != null);
+  return p.length ? p.reduce((a, [x, n]) => a + x * n, 0) : null;
+};
 export const partGroups = (list) => { const g = new Map(); list.map(part).forEach((x) => g.set(x.group, [...(g.get(x.group) || []), x])); return [...g]; };
 export const money = (p) => p == null ? '費用請洽詢' : `NT$ ${p.toLocaleString('en-US')}`;
 export const ymd = (d) => d.replaceAll('-', '/');

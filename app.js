@@ -1,5 +1,5 @@
-import qrcode from './qrcode.js?v=7fee1a85';
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, partsPrice, partGroups } from './common.js?v=7fee1a85';
+import qrcode from './qrcode.js?v=9bc9b979';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partGroups } from './common.js?v=9bc9b979';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
@@ -206,6 +206,7 @@ function openForm(d, p) {
     <header><h2 id="dt">${s.display_name}</h2><p>${ymd(d)} 週${wd(d)}</p><p class="muted">${service.name} <span class="nw">${service.duration_min} 分鐘</span> <span class="nw" id="price"></span></p></header>
     <div class="pick wide"><b>時段</b><div id="opts" class="opts"></div></div>
     ${partGroups(service.options).map(([g, l]) => html`<fieldset class="pick wide"><legend>${g || '部位'}（選填，可複選）</legend><div class="opts">${l.map((x) => html`<label class="slot"><input type="checkbox" name="part" value="${x.value}">${x.name}${x.price != null && html` <small>$${x.price}</small>`}</label>`)}</div></fieldset>`)}
+    <div id="sides" class="wide" hidden></div>
     <label><span>姓名 <i>*</i></span><input name="name" autocomplete="name" maxlength="40" required></label>
     <label><span>手機 <i>*</i></span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0912345678" maxlength="20" required></label>
     <label class="wide">LINE ID（選填）<input name="line" maxlength="60" autocapitalize="off"></label>
@@ -225,11 +226,20 @@ function openForm(d, p) {
     dlg.querySelectorAll('[name=t]').forEach((r) => r.onchange = () => { picked = r.value; });
   };
   options();
+  // 選好部位後再選單側或雙側；下背這類中間的部位不用選
+  const both = new Set(), noSide = /背|腰|頸|脖|腹|胸/;
+  const chosen = () => new FormData(form).getAll('part').map((o) => (both.has(o) ? `${o} 雙側` : o));
+  const showSides = () => {
+    const list = new FormData(form).getAll('part').map(partOf).filter((x) => x.price != null && !noSide.test(x.name));
+    $('#sides', dlg).hidden = !list.length;
+    show($('#sides', dlg), html`${list.map((x) => html`<fieldset class="side"><legend>${x.group} ${x.name}</legend>${[['單側', 1], ['雙側', 2]].map(([l, n]) => html`<label class="slot"><input type="radio" name="side:${x.value}" value="${n}" ${both.has(x.value) === (n === 2) ? 'checked' : ''}>${l} <small>$${x.price * n}</small></label>`)}</fieldset>`)}`);
+    $('#sides', dlg).querySelectorAll('input').forEach((r) => r.onchange = () => { both[r.value === '2' ? 'add' : 'delete'](r.name.slice(5)); showPrice(); });
+  };
   const showPrice = () => {
-    const sum = partsPrice(new FormData(form).getAll('part'));
+    const sum = partsPrice(chosen());
     $('#price', dlg).textContent = sum != null ? `合計 ${money(sum)}` : service.price == null && partsPrice(service.options) != null ? '依部位計價' : money(service.price);
   };
-  form.querySelectorAll('[name=part]').forEach((c) => c.onchange = showPrice); showPrice();
+  form.querySelectorAll('[name=part]').forEach((c) => c.onchange = () => { if (!c.checked) both.delete(c.value); showSides(); showPrice(); }); showPrice();
   const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'nearest' }); };
   $('#close', dlg).onclick = () => dlg.close();
   dlg.onclose = () => dlg.remove();
@@ -242,7 +252,7 @@ function openForm(d, p) {
     if (!f.ok) return fail('請勾選同意個人資料的使用方式。');
     btn.disabled = true; btn.textContent = '預約中…';
     try {
-      const token = await rpc('create_booking', { p_service_id: service.id, p_starts_at: picked, p_name: f.name, p_phone: f.phone, p_line_id: f.line, p_note: f.note, p_consent: true, p_parts: new FormData(form).getAll('part') });
+      const token = await rpc('create_booking', { p_service_id: service.id, p_starts_at: picked, p_name: f.name, p_phone: f.phone, p_line_id: f.line, p_note: f.note, p_consent: true, p_parts: chosen() });
       sessionStorage.setItem('new', token);
       dlg.close(); location.hash = `b=${token}`;
     } catch (x) {
