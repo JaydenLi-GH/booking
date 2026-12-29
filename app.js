@@ -1,0 +1,185 @@
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf } from './common.js';
+
+const main = $('#main');
+let site, service, week, slots = [], picked, loadId = 0;
+
+// 地圖連結只用到門牌，樓層和括號說明會讓地圖找不到
+function heroAndFoot() {
+  const s = site.settings;
+  show($('#hero'), html`<h1>${s.display_name}</h1><p class="lead">${s.headline.split('｜').map((x, i, all) => html`<span class="nw">${x}${i < all.length - 1 && '｜'}</span><wbr>`)}</p>
+    ${s.bio && html`<p>${s.bio}</p>`}<p class="place">${s.location_name}<br>${s.address}</p>`);
+  show($('#foot'), html`<p>${s.location_name}　<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.address.replace(/（.*?）|\s*\d+\s*樓/g, ''))}" target="_blank" rel="noopener">${s.address}</a></p>
+    ${s.line_url && html`<p><a href="${s.line_url}" target="_blank" rel="noopener">用 LINE 詢問</a></p>`}
+    <p class="muted">本服務為運動評估與訓練，不提供醫療診斷或治療。若有急性傷害或不明疼痛，請先就醫。</p>`);
+}
+
+/* ---------- 預約 ---------- */
+const PERIODS = [['上午', 0, 12], ['下午', 12, 18], ['晚上', 18, 24]];
+const monday = (d) => addDays(d, -((weekday(d) + 6) % 7));
+const lastDay = () => addDays(today(), site.settings.max_days_ahead);
+const endOf = (t) => +new Date(t) + service.duration_min * 6e4;
+const cutTime = () => site.settings.deadline_time.slice(0, 5);
+const deadline = (d) => `${ymd(addDays(d, -site.settings.deadline_days))} ${cutTime()}`;
+const inCell = (d, p) => slots.filter((t) => dayOf(t) === d && +hm(t).slice(0, 2) >= PERIODS[p][1] && +hm(t).slice(0, 2) < PERIODS[p][2]);
+
+function bookingPage() {
+  const s = site.settings;
+  if (!s.booking_open || !site.services.length) {
+    return show(main, html`<section><h2>目前暫停線上預約</h2><p>請稍後再回來查看${s.line_url ? '，或用 LINE 詢問' : ''}。</p></section>`);
+  }
+  service ??= site.services[0];
+  // 同名的項目合併成一個，讓客人再選時間長度
+  const groups = [...site.services.reduce((m, x) => m.set(x.name, [...(m.get(x.name) || []), x]), new Map()).values()];
+  const before = s.deadline_days === 0 ? '當天' : s.deadline_days === 1 ? '前一天' : `前 ${s.deadline_days} 天`;
+  show(main, html`<section class="book"><h2>線上預約</h2>
+    <div class="services" role="radiogroup" aria-label="項目">${groups.map((g, i) => html`<label class="service">
+      <input type="radio" name="service" value="${i}" ${g.includes(service) ? 'checked' : ''}>${g[0].name}<small>${g.map((x) => x.duration_min).join('／')} 分鐘</small></label>`)}</div>
+    <div id="durations"></div>
+    <p class="about" id="about"></p>
+    <p class="rule"><b>最後預約時間</b>上課${before} ${cutTime()}</p>
+    <div id="times"></div></section>`);
+  const about = () => show($('#about'), html`${service.description}<br><b>${service.price != null && '單堂 '}${money(service.price)}</b>${service.pack10_price != null && html`　<span class="nw">十堂 ${money(service.pack10_price)}（每堂 ${(service.pack10_price / 10).toLocaleString('en-US')}）</span>`}`);
+  const durations = () => {
+    const g = groups.find((x) => x.includes(service));
+    show($('#durations'), g.length > 1 && html`<fieldset class="durations"><legend>選擇時間長度</legend><div class="opts">${g.map((x) => html`<label class="slot">
+      <input type="radio" name="duration" value="${x.id}" ${x === service ? 'checked' : ''}>${x.duration_min} 分鐘　${money(x.price)}</label>`)}</div></fieldset>`);
+    main.querySelectorAll('[name=duration]').forEach((r) => r.addEventListener('change', () => {
+      service = g.find((x) => x.id === +r.value); about(); loadWeek(true);
+    }));
+  };
+  main.querySelectorAll('[name=service]').forEach((r) => r.addEventListener('change', () => {
+    [service] = groups[+r.value]; durations(); about(); loadWeek(true);
+  }));
+  durations();
+  about(); loadWeek(true);
+}
+
+async function loadWeek(seek) {
+  const box = $('#times'), id = ++loadId;
+  if (!box.children.length) show(box, html`<p class="muted">正在查看空檔…</p>`);
+  box.setAttribute('aria-busy', 'true');
+  try {
+    // 換項目時直接跳到最近有空檔的那一週
+    const got = await rpc('get_slots', { p_service_id: service.id, p_from: seek ? today() : week, p_to: seek ? addDays(today(), 62) : addDays(week, 6) });
+    if (id !== loadId) return;
+    if (seek) week = monday(got.length ? dayOf(got[0]) : today());
+    slots = got.filter((t) => dayOf(t) >= week && dayOf(t) <= addDays(week, 6));
+    renderWeek(seek && !got.length);
+  } catch (e) {
+    if (id !== loadId) return;
+    show(box, html`<p class="error">${e.message}</p><button class="btn ghost" id="retry">重新載入</button>`);
+    $('#retry').onclick = () => loadWeek(seek);
+  }
+  box.removeAttribute('aria-busy');
+}
+function renderWeek(none) {
+  const box = $('#times'), days = [...Array(7)].map((_, i) => addDays(week, i));
+  show(box, html`<div class="week-nav"><button class="btn nav" id="prev" ${week <= monday(today()) ? 'disabled' : ''}>&lt; 上一週</button>
+      <button class="btn nav" id="next" ${addDays(week, 7) > lastDay() ? 'disabled' : ''}>下一週 &gt;</button></div>
+    <table class="week"><thead><tr><td></td>${days.map((d) => html`<th scope="col" class="${weekday(d) % 6 ? '' : 'hol'}">週${wd(d)}<span>${md(d)}</span></th>`)}</tr></thead>
+    <tbody>${PERIODS.map(([label], p) => html`<tr><th scope="row">${label}</th>${days.map((d) => {
+      const n = inCell(d, p).length;
+      return html`<td>${n > 0 && html`<button class="pill" data-d="${d}" data-p="${p}" aria-label="${md(d)} 週${wd(d)} ${label}，${n} 個時段可預約">可預約</button>`}</td>`;
+    })}</tr>`)}</tbody></table>
+    ${none ? html`<p>接下來 ${site.settings.max_days_ahead} 天沒有「${service.name}」的空檔${site.settings.line_url ? '，可以用 LINE 詢問' : ''}。</p>` : !slots.length && html`<p>這週沒有空檔，請看其他週。</p>`}`);
+  $('#prev').onclick = () => { week = addDays(week, -7); loadWeek(); };
+  $('#next').onclick = () => { week = addDays(week, 7); loadWeek(); };
+  box.querySelectorAll('.pill').forEach((b) => b.onclick = () => openForm(b.dataset.d, +b.dataset.p));
+}
+
+function openForm(d, p) {
+  const s = site.settings; picked = null;
+  $('dialog')?.remove();
+  const dlg = document.createElement('dialog');
+  dlg.setAttribute('aria-labelledby', 'dt');
+  show(dlg, html`<form novalidate>
+    <header><h2 id="dt">${s.display_name}</h2><p>${ymd(d)} 週${wd(d)}</p><p class="muted">${service.name} <span class="nw">${service.duration_min} 分鐘</span> <span class="nw">${money(service.price)}</span></p></header>
+    <div class="pick wide"><b>時段</b><div id="opts" class="opts"></div></div>
+    ${service.options.length > 0 && html`<fieldset class="pick wide"><legend>部位（選填，可複選）</legend><div class="opts">${service.options.map((o) => html`<label class="slot"><input type="checkbox" name="part" value="${o}">${o}</label>`)}</div></fieldset>`}
+    <label><span>姓名 <i>*</i></span><input name="name" autocomplete="name" maxlength="40" required></label>
+    <label><span>手機 <i>*</i></span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0912345678" maxlength="20" required></label>
+    <label class="wide">LINE ID（選填）<input name="line" maxlength="60" autocapitalize="off"></label>
+    <label class="wide">運動項目、目標或備註（選填）<textarea name="note" maxlength="500" rows="3"></textarea></label>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <label class="check wide"><input type="checkbox" name="ok"><span>我同意${s.display_name}將以上資料用於預約聯繫與課程準備，並可隨時要求查詢、更正或刪除。</span></label>
+    <p class="deadline wide"><b>最後預約時間</b>${deadline(d)}</p>
+    <p class="error wide" role="alert" hidden></p>
+    <div class="actions wide"><button type="button" class="btn ghost" id="close">返回</button><button class="btn primary">確認預約</button></div></form>`);
+  document.body.append(dlg);
+  const form = $('form', dlg), err = $('.error', dlg), btn = $('.primary', dlg);
+  const options = () => {
+    const list = inCell(d, p);
+    if (!list.includes(picked)) picked = list.length === 1 ? list[0] : null;
+    show($('#opts', dlg), list.length ? list.map((t) => html`<label class="slot"><input type="radio" name="t" value="${t}" ${t === picked ? 'checked' : ''}>${hm(t)} ~ ${hm(endOf(t))}</label>`)
+      : html`<p>這個時段已約滿，請返回改選其他時間。</p>`);
+    dlg.querySelectorAll('[name=t]').forEach((r) => r.onchange = () => { picked = r.value; });
+  };
+  options();
+  const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'nearest' }); };
+  $('#close', dlg).onclick = () => dlg.close();
+  dlg.onclose = () => dlg.remove();
+  form.onsubmit = async (e) => {
+    e.preventDefault(); err.hidden = true;
+    const f = Object.fromEntries(new FormData(form));
+    if (f.website) return;
+    if (!picked) return fail('請選擇時段。');
+    if (!f.name.trim()) { fail('請填寫姓名。'); return form.name.focus(); }
+    if (!f.ok) return fail('請勾選同意個人資料的使用方式。');
+    btn.disabled = true; btn.textContent = '預約中…';
+    try {
+      const token = await rpc('create_booking', { p_service_id: service.id, p_starts_at: picked, p_name: f.name, p_phone: f.phone, p_line_id: f.line, p_note: f.note, p_consent: true, p_parts: new FormData(form).getAll('part') });
+      sessionStorage.setItem('new', token);
+      dlg.close(); location.hash = `b=${token}`;
+    } catch (x) {
+      if (x.raw?.includes('SLOT_TAKEN')) { await loadWeek(); if (dlg.isConnected) options(); }
+      fail(x.message); btn.disabled = false; btn.textContent = '確認預約';
+    }
+  };
+  dlg.showModal();
+}
+
+/* ---------- 我的預約 ---------- */
+async function managePage(token) {
+  show(main, html`<p class="muted">載入中…</p>`);
+  let b;
+  try { b = await rpc('get_booking', { p_token: token }); } catch { b = null; }
+  if (!b) return show(main, html`<section><h2>找不到這筆預約</h2><p>請確認連結是否完整。</p><a class="btn primary" href="#">重新預約</a></section>`);
+  const s = site.settings, fresh = sessionStorage.getItem('new') === token, off = b.status === 'cancelled';
+  const g = (t) => new Date(t).toISOString().replace(/[-:]|\.\d+/g, '');
+  const cal = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: `${b.service_name}（${s.display_name}）`,
+    dates: `${g(b.starts_at)}/${g(b.ends_at)}`, location: `${s.location_name} ${s.address}` });
+  show(main, html`<section class="ticket"><h2>${off ? '這筆預約已取消' : fresh ? '預約完成' : '你的預約'}</h2>
+    <p class="summary"><b>${when(b.starts_at, b.ends_at)}</b><br>${b.service_name}　${money(b.price)}<br>${b.parts.length > 0 && html`部位：${b.parts.join('、')}<br>`}${b.customer_name}<br>${s.location_name}，${s.address}</p>
+    ${off ? html`<a class="btn primary" href="#">重新預約</a>` : html`
+      <p>請穿好活動的運動服裝；第一次來請提早 5–10 分鐘到。</p>
+      <p>請把這一頁的連結存起來，之後要查看或取消都用它。</p>
+      <div class="row"><button class="btn primary" id="copy">複製連結</button><a class="btn ghost" href="${cal}" target="_blank" rel="noopener">加入 Google 日曆</a></div>
+      ${b.can_cancel ? html`<button class="btn text" id="cancel">取消預約</button>`
+        : html`<p class="muted">已超過線上取消期限，如需更動請直接聯絡${s.display_name}。</p>`}
+      <p class="error" role="alert" hidden></p>`}</section>`);
+  if (off) return;
+  $('#copy').onclick = async (e) => {
+    try { await navigator.clipboard.writeText(location.href); e.target.textContent = '已複製'; } catch { prompt('請複製這個連結', location.href); }
+  };
+  const c = $('#cancel');
+  if (c) c.onclick = async () => {
+    if (!c.dataset.sure) { c.dataset.sure = 1; c.textContent = '再按一次，確定取消這筆預約'; return; }
+    c.disabled = true;
+    try { await rpc('cancel_booking', { p_token: token }); managePage(token); }
+    catch (x) { const e = $('.error'); e.textContent = x.message; e.hidden = false; c.disabled = false; }
+  };
+}
+
+function route() {
+  const token = location.hash.match(/^#b=([0-9a-f-]{36})$/i)?.[1];
+  loadId++; $('dialog')?.close();
+  if (token) { managePage(token); scrollTo(0, 0); } else bookingPage();
+}
+async function start() {
+  try { site = await rpc('get_site'); heroAndFoot(); addEventListener('hashchange', route); route(); }
+  catch (e) {
+    show(main, html`<section><p class="error">${e.message}</p><button class="btn primary" id="retry">重新載入</button></section>`);
+    $('#retry').onclick = start;
+  }
+}
+start();
