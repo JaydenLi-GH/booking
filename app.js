@@ -7,7 +7,7 @@ let site, service, week, slots = [], picked, loadId = 0;
 function heroAndFoot() {
   const s = site.settings;
   show($('#hero'), html`<h1>${s.display_name}${s.job_title && html` <small>${s.job_title}</small>`}</h1><p class="lead">${s.headline.split('｜').map((x, i, all) => html`<span class="nw">${x}${i < all.length - 1 && '｜'}</span><wbr>`)}</p>
-    ${s.bio && html`<p>${s.bio}</p>`}<p class="place">${s.location_name}<br>${s.address}</p>`);
+    ${s.bio && html`<p class="bio">${s.bio.split('\n').map((x) => html`<span>${x}</span>`)}</p>`}<p class="place">${s.location_name}<br>${s.address}</p>`);
   show($('#foot'), html`<p>${s.location_name}　<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.address.replace(/（.*?）|\s*\d+\s*樓/g, ''))}" target="_blank" rel="noopener">${s.address}</a></p>
     ${s.line_url && html`<p><a href="${s.line_url}" target="_blank" rel="noopener">用 LINE 詢問</a></p>`}
     <p class="muted">本服務為運動評估與訓練，不提供醫療診斷或治療。若有急性傷害或不明疼痛，請先就醫。</p>`);
