@@ -79,11 +79,12 @@ const range = (f) => { if (f.end <= f.start) throw new Error('結束時間要晚
 /* ---------- 預約 ---------- */
 async function bookings() {
   const t = today(), month = t.slice(0, 7), next = addDays(month + '-28', 5).slice(0, 7);
-  const [upcoming, past, monthRows, svc] = await Promise.all([
+  const [upcoming, past, monthRows, svc, waiting] = await Promise.all([
     db('bookings', `ends_at=gte.${new Date().toISOString()}&order=starts_at.asc`),
     db('bookings', `ends_at=lt.${new Date().toISOString()}&order=starts_at.desc&limit=30`),
     db('bookings', `status=eq.confirmed&starts_at=gte.${encodeURIComponent(toIso(month + '-01', '00:00'))}&starts_at=lt.${encodeURIComponent(toIso(next + '-01', '00:00'))}`),
-    db('services', 'active=eq.true&order=sort.asc')]);
+    db('services', 'order=sort.asc'), db('waitlist', `day=gte.${t}&order=day.asc,period.asc,created_at.asc`)]);
+  const active = svc.filter((s) => s.active);
   const live = upcoming.filter((b) => b.status === 'confirmed');
   const item = (b) => html`<li><div class="${b.status === 'cancelled' ? 'off' : ''}"><p><b>${when(b.starts_at, b.ends_at)}</b>　${b.service_name}${b.parts.length > 0 && `（${b.parts.join('、')}）`}</p>
       <p>${b.customer_name}　${b.phone && html`<a href="tel:${b.phone}">${b.phone}</a>`}${b.line_id && html`　LINE：${b.line_id}`}</p>
@@ -95,13 +96,18 @@ async function bookings() {
         <div><dt>本月金額（以單堂價計算）</dt><dd>NT$ ${monthRows.reduce((a, b) => a + (b.price || 0), 0).toLocaleString('en-US')}</dd></div></dl></section>
       <section><h2>接下來</h2>${upcoming.length ? html`<ul class="list">${upcoming.map(item)}</ul>` : html`<p class="muted">還沒有預約。到「開放時段」放上空檔後，客人就能預約。</p>`}
         <p class="muted small">取消後系統不會通知客人，請自行聯絡。</p></section>
+      <section><h2>候補名單</h2><p class="muted">網站上的預約取消後，系統會在 5 分鐘內寄 Email 通知候補的人。老客戶的固定時段取消時，請到「開放時段」的「調整單一日期」加開那段時間，也會自動通知。臨時有事不能上課時，請先到「開放時段」關閉那段時間，再取消預約，才不會誤發通知。</p>
+        ${waiting.some((w) => w.status !== 'cancelled') ? html`<ul class="list">${waiting.filter((w) => w.status !== 'cancelled').map((w) => { const s = svc.find((x) => x.id === w.service_id);
+          return html`<li><div><p><b>${md(w.day)}（${wd(w.day)}）${['上午', '下午', '晚上'][w.period]}</b>　${s?.name} ${s?.duration_min} 分鐘</p><p>${w.customer_name}　<a href="tel:${w.phone}">${w.phone}</a>　${w.email}</p>
+            <p class="muted">${w.status === 'notified' ? `已通知 ${md(dayOf(w.notified_at))} ${hm(w.notified_at)}` : '等候中'}</p></div><button class="btn ghost" data-wait="${w.id}">移除</button></li>`; })}</ul>` : html`<p>目前沒有人候補。</p>`}</section>
       <section><h2>自己新增一筆</h2><p class="muted">客人用 LINE 或電話約的時間登記在這裡，網站就不會再開放同一時段。</p><form class="cols">
-        <label>項目<select name="service">${svc.map((s) => html`<option value="${s.id}">${s.name}（${s.duration_min} 分）</option>`)}</select></label>
+        <label>項目<select name="service">${active.map((s) => html`<option value="${s.id}">${s.name}（${s.duration_min} 分）</option>`)}</select></label>
         <label>日期<input type="date" name="day" value="${t}" required></label><label>開始${timeSelect('time', '10:00', 0, 47)}</label>
         <label>姓名<input name="name" maxlength="40" required></label><label>手機（選填）<input name="phone" type="tel" maxlength="20"></label><button class="btn primary">新增</button></form></section>
       ${past.length ? html`<section><h2>最近結束</h2><ul class="list">${past.map(item)}</ul></section>` : ''}`);
     el.querySelectorAll('[data-cancel]').forEach((b) => twice(b, '確定取消', () => act(() => db('bookings', `id=eq.${b.dataset.cancel}`, 'PATCH',
       { status: 'cancelled', cancelled_at: new Date().toISOString(), cancelled_by: 'admin' }), '已取消，時段重新開放')));
+    el.querySelectorAll('[data-wait]').forEach((b) => twice(b, '確定移除', () => act(() => db('waitlist', `id=eq.${b.dataset.wait}`, 'DELETE'), '已移除')));
     onSubmit($('form', el), async (f) => {
       const s = svc.find((x) => x.id === +f.service); if (!s) throw new Error('請先新增並啟用一個項目。');
       if (!f.name.trim()) throw new Error('請填寫姓名。');

@@ -1,4 +1,4 @@
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf } from './common.js';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso } from './common.js';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
@@ -25,13 +25,15 @@ const lastDay = () => addDays(today(), site.settings.max_days_ahead);
 const endOf = (t) => +new Date(t) + service.duration_min * 6e4;
 const cutTime = () => site.settings.deadline_time.slice(0, 5);
 const deadline = (d) => `${ymd(addDays(d, -site.settings.deadline_days))} ${cutTime()}`;
+const closed = (d) => Date.now() > +new Date(toIso(addDays(d, -site.settings.deadline_days), cutTime()));
 const inCell = (d, p) => slots.filter((t) => dayOf(t) === d && +hm(t).slice(0, 2) >= PERIODS[p][1] && +hm(t).slice(0, 2) < PERIODS[p][2]);
 
-function bookingPage() {
+function bookingPage(goto) {
   const s = site.settings;
   if (!s.booking_open || !site.services.length) {
     return show(main, html`<section><h2>目前暫停線上預約</h2><p>請稍後再回來查看${s.line_url ? '，或用 LINE 詢問' : ''}。</p></section>`);
   }
+  if (goto) service = site.services.find((x) => x.id === goto.s);
   service ??= site.services[0];
   // 同名的項目合併成一個，讓客人再選時間長度
   const groups = [...site.services.reduce((m, x) => m.set(x.name, [...(m.get(x.name) || []), x]), new Map()).values()];
@@ -56,7 +58,11 @@ function bookingPage() {
     [service] = groups[+r.value]; durations(); about(); loadWeek(true);
   }));
   durations();
-  about(); loadWeek(true);
+  about();
+  // 候補通知信的連結：直接打開那一天的時段
+  if (!goto) return loadWeek(true);
+  week = monday(goto.d);
+  loadWeek().then(() => (inCell(goto.d, goto.p).length ? openForm(goto.d, goto.p) : site.waitlist && !closed(goto.d) && openWait(goto.d, goto.p)));
 }
 
 async function loadWeek(seek) {
@@ -83,13 +89,76 @@ function renderWeek(none) {
       <button class="btn nav" id="next" ${addDays(week, 7) > lastDay() ? 'disabled' : ''}>下一週 &gt;</button></div>
     <table class="week"><thead><tr><td></td>${days.map((d) => html`<th scope="col" class="${weekday(d) % 6 ? '' : 'hol'}">週${wd(d)}<span>${md(d)}</span></th>`)}</tr></thead>
     <tbody>${PERIODS.map(([label], p) => html`<tr><th scope="row">${label}</th>${days.map((d) => {
-      const n = inCell(d, p).length;
-      return html`<td>${n > 0 && html`<button class="pill" data-d="${d}" data-p="${p}" aria-label="${md(d)} 週${wd(d)} ${label}，${n} 個時段可預約">可預約</button>`}</td>`;
+      const n = inCell(d, p).length, at = `${md(d)} 週${wd(d)} ${label}`;
+      if (n) return html`<td><button class="pill" data-d="${d}" data-p="${p}" aria-label="${at}，${n} 個時段可預約">可預約</button></td>`;
+      if (d < today() || d > lastDay()) return html`<td></td>`;
+      if (closed(d)) return html`<td class="over">已截止</td>`;
+      // 沒開放的時段是固定留給老客戶的，所以一律是額滿
+      if (!site.waitlist) return html`<td class="over">預約額滿</td>`;
+      return html`<td><button class="wait" data-d="${d}" data-p="${p}" aria-label="${at}，預約額滿，可登記候補">預約額滿</button></td>`;
     })}</tr>`)}</tbody></table>
+    ${site.waitlist && html`<p class="muted small">「預約額滿」也可以點：登記候補後，有人取消時會寄 Email 通知你。</p>`}
     ${none ? html`<p>接下來 ${site.settings.max_days_ahead} 天沒有「${service.name}」的空檔${site.settings.line_url ? '，可以用 LINE 詢問' : ''}。</p>` : !slots.length && html`<p>這週沒有空檔，請看其他週。</p>`}`);
   $('#prev').onclick = () => { week = addDays(week, -7); loadWeek(); };
   $('#next').onclick = () => { week = addDays(week, 7); loadWeek(); };
   box.querySelectorAll('.pill').forEach((b) => b.onclick = () => openForm(b.dataset.d, +b.dataset.p));
+  box.querySelectorAll('.wait').forEach((b) => b.onclick = () => openWait(b.dataset.d, +b.dataset.p));
+}
+
+/* ---------- 候補 ---------- */
+function openWait(d, p) {
+  const s = site.settings;
+  $('dialog')?.remove();
+  const dlg = document.createElement('dialog');
+  dlg.setAttribute('aria-labelledby', 'dt');
+  show(dlg, html`<form novalidate>
+    <header><h2 id="dt">候補通知</h2><p>${ymd(d)} 週${wd(d)} ${PERIODS[p][0]}</p><p class="muted">${service.name} <span class="nw">${service.duration_min} 分鐘</span></p></header>
+    <p class="wide">這個時段已約滿。有人取消時會寄 Email 通知你，收到後請盡快預約：同時段的候補者會一起收到通知，先完成預約的人優先。</p>
+    <label><span>姓名 <i>*</i></span><input name="name" autocomplete="name" maxlength="40" required></label>
+    <label><span>手機 <i>*</i></span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0912345678" maxlength="20" required></label>
+    <label class="wide"><span>Email <i>*</i></span><input name="email" type="email" autocomplete="email" maxlength="120" required></label>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <label class="check wide"><input type="checkbox" name="ok"><span>我同意${s.display_name}將以上資料用於候補通知與預約聯繫，並可隨時要求查詢、更正或刪除。</span></label>
+    <p class="error wide" role="alert" hidden></p>
+    <div class="actions wide"><button type="button" class="btn ghost" id="close">返回</button><button class="btn primary">登記候補</button></div></form>`);
+  document.body.append(dlg);
+  const form = $('form', dlg), err = $('.error', dlg), btn = $('.primary', dlg);
+  const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'nearest' }); };
+  $('#close', dlg).onclick = () => dlg.close();
+  dlg.onclose = () => dlg.remove();
+  form.onsubmit = async (e) => {
+    e.preventDefault(); err.hidden = true;
+    const f = Object.fromEntries(new FormData(form));
+    if (f.website) return;
+    if (!f.name.trim()) { fail('請填寫姓名。'); return form.name.focus(); }
+    if (!f.ok) return fail('請勾選同意個人資料的使用方式。');
+    btn.disabled = true; btn.textContent = '登記中…';
+    try {
+      const token = await rpc('join_waitlist', { p_service_id: service.id, p_day: d, p_period: p, p_name: f.name, p_phone: f.phone, p_email: f.email, p_consent: true });
+      dlg.close(); location.hash = `w=${token}`;
+    } catch (x) {
+      if (x.raw?.includes('HAS_SLOTS')) loadWeek();
+      fail(x.message); btn.disabled = false; btn.textContent = '登記候補';
+    }
+  };
+  dlg.showModal();
+}
+async function waitPage(token) {
+  show(main, html`<p class="muted">載入中…</p>`);
+  let w;
+  try { w = await rpc('get_waitlist', { p_token: token }); } catch { w = null; }
+  if (!w) return show(main, html`<section><h2>找不到這筆候補</h2><p>請確認連結是否完整。</p><a class="btn primary" href="#">回預約頁</a></section>`);
+  const title = { waiting: '候補登記完成', notified: '已寄出候補通知', cancelled: '已取消候補' }[w.status];
+  show(main, html`<section class="ticket"><h2>${title}</h2>
+    <p class="summary"><b>${ymd(w.day)}（${wd(w.day)}）${PERIODS[w.period][0]}</b><br>${w.service_name}　${w.duration_min} 分鐘</p>
+    ${w.status === 'waiting' && html`<p>有人取消時會寄 Email 通知你。候補不等於預約成功，收到通知後還要再完成預約。</p>`}
+    <div class="row"><a class="btn primary" href="#">回預約頁</a>${w.status === 'waiting' && html`<button class="btn ghost" id="leave">取消候補</button>`}</div><p class="error" role="alert" hidden></p></section>`);
+  const b = $('#leave');
+  if (b) b.onclick = async () => {
+    b.disabled = true;
+    try { await rpc('leave_waitlist', { p_token: token }); waitPage(token); }
+    catch (x) { const e = $('.error'); e.textContent = x.message; e.hidden = false; b.disabled = false; }
+  };
 }
 
 function openForm(d, p) {
@@ -178,7 +247,11 @@ async function managePage(token) {
 function route() {
   const token = location.hash.match(/^#b=([0-9a-f-]{36})$/i)?.[1];
   loadId++; $('dialog')?.close();
-  if (token) { managePage(token); scrollTo(0, 0); } else bookingPage();
+  const wait = location.hash.match(/^#w=([0-9a-f-]{36})$/i)?.[1];
+  const go = location.hash.match(/^#go=(\d{4}-\d\d-\d\d)\.([0-2])\.(\d+)$/);
+  if (token) { managePage(token); scrollTo(0, 0); }
+  else if (wait) { waitPage(wait); scrollTo(0, 0); }
+  else bookingPage(go && { d: go[1], p: +go[2], s: +go[3] });
 }
 async function start() {
   try { site = await rpc('get_site'); heroAndFoot(); addEventListener('hashchange', route); route(); }
