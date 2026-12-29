@@ -84,3 +84,4 @@ input:not([type=checkbox],[type=radio]),select,textarea { width:100%; min-height
   .actions .primary { flex:1; }
 }
 .btn.line { background:#06c755; color:#06210f; font-weight:700; } .code { display:inline-block; padding:2px 10px; border-radius:8px; background:var(--soft); user-select:all; white-space:nowrap; }
+.qr { display:block; width:220px; height:220px; border:1px solid var(--soft); border-radius:8px; image-rendering:pixelated; } .copy { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }

@@ -1,3 +1,4 @@
+import qrcode from './qrcode.js';
 import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso } from './common.js';
 
 const main = $('#main');
@@ -151,6 +152,13 @@ function watchLink(token) {
     if (w?.linked || (w && w.status !== 'waiting')) waitPage(token); else watchLink(token);
   }, 4000);
 }
+function drawQr(cv, text) {
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(), k = 6, m = 4, g = cv.getContext('2d');
+  cv.width = cv.height = (n + m * 2) * k;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.fillStyle = '#000';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect((x + m) * k, (y + m) * k, k, k);
+}
 async function waitPage(token) {
   show(main, html`<p class="muted">載入中…</p>`);
   let w;
@@ -158,15 +166,29 @@ async function waitPage(token) {
   if (!w) return show(main, html`<section><h2>找不到這筆候補</h2><p>請確認連結是否完整。</p><a class="btn primary" href="#">回預約頁</a></section>`);
   const bind = w.status === 'waiting' && !w.linked, oa = site.settings.line_oa_id;
   const title = bind ? '還差一步：綁定 LINE' : { waiting: '候補登記完成', notified: '已送出候補通知', cancelled: '已取消候補' }[w.status];
+  // LINE 的聊天連結只支援手機，電腦上會被帶到 LINE 官網，所以電腦改用 QR Code
+  const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const chat = `https://line.me/R/oaMessage/${encodeURIComponent(oa)}/?${encodeURIComponent(`候補 ${w.code}`)}`, friend = `https://line.me/R/ti/p/${encodeURIComponent(oa)}`;
   show(main, html`<section class="ticket"><h2>${title}</h2>
     <p class="summary"><b>${ymd(w.day)}（${wd(w.day)}）${PERIODS[w.period][0]}</b><br>${w.service_name}　${w.duration_min} 分鐘</p>
-    ${bind && html`<p>用手機按下面的按鈕，會打開 LINE 並帶好候補碼，<b>按傳送</b>就完成綁定。</p>
-    <a class="btn line" href="https://line.me/R/oaMessage/${encodeURIComponent(oa)}/?${encodeURIComponent(`候補 ${w.code}`)}">用 LINE 接收通知</a>
-    <p>按鈕沒反應，或正在用電腦？請在 LINE <a href="https://line.me/R/ti/p/${encodeURIComponent(oa)}" target="_blank" rel="noopener">加入好友 ${oa}</a>，再傳送：<b class="code">候補 ${w.code}</b></p>
+    ${bind && phone && html`<p>按下面的按鈕，會打開 LINE 並帶好候補碼，<b>按傳送</b>就完成綁定。</p>
+    <a class="btn line" href="${chat}">用 LINE 接收通知</a>
+    <p>LINE 沒有打開？請先<a href="${friend}" target="_blank" rel="noopener">加入好友 ${oa}</a>，再把候補碼貼到聊天室傳送。</p>`}
+    ${bind && !phone && html`<p>請用<b>手機</b>掃描 QR Code，會打開 LINE 並帶好候補碼，<b>按傳送</b>就完成綁定。</p>
+    <canvas class="qr" role="img" aria-label="打開 LINE 傳送候補碼的 QR Code"></canvas>
+    <p>也可以在 LINE 加入好友 <b>${oa}</b>，再傳送候補碼。</p>`}
+    ${bind && html`<p class="copy"><b class="code">候補 ${w.code}</b><button class="btn ghost" id="copy">複製候補碼</button></p>
     <p class="muted small">請在 24 小時內完成，否則這筆候補會自動取消。</p>`}
     ${w.status === 'waiting' && !bind && html`<p>有人取消時會用 LINE 通知你。候補不等於預約成功，收到通知後還要再完成預約。</p>`}
     <div class="row"><a class="btn ${bind ? 'ghost' : 'primary'}" href="#">回預約頁</a>${w.status === 'waiting' && html`<button class="btn ghost" id="leave">取消候補</button>`}</div><p class="error" role="alert" hidden></p></section>`);
-  if (bind) watchLink(token);
+  if (bind) {
+    watchLink(token);
+    if (!phone) drawQr($('.qr'), chat);
+    $('#copy').onclick = async (e) => {
+      try { await navigator.clipboard.writeText(`候補 ${w.code}`); e.target.textContent = '已複製'; }
+      catch { getSelection().selectAllChildren($('.code')); }
+    };
+  }
   const b = $('#leave');
   if (b) b.onclick = async () => {
     b.disabled = true;
