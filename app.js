@@ -1,5 +1,5 @@
-import qrcode from './qrcode.js?v=65eca591';
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partGroups } from './common.js?v=65eca591';
+import qrcode from './qrcode.js?v=bec6805a';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partGroups } from './common.js?v=bec6805a';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
@@ -173,7 +173,7 @@ async function waitPage(token) {
   const phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const chat = `https://line.me/R/oaMessage/${encodeURIComponent(oa)}/?${encodeURIComponent(`候補 ${w.code}`)}`, friend = `https://line.me/R/ti/p/${encodeURIComponent(oa)}`;
   show(main, html`<section class="ticket"><h2>${title}</h2>
-    <p class="summary"><b>${ymd(w.day)}（${wd(w.day)}）${PERIODS[w.period][0]}</b><br>${w.service_name}　${w.duration_min} 分鐘</p>
+    <p class="summary"><b>${ymd(w.day)}（${wd(w.day)}）${PERIODS[w.period][0]}</b><br>${w.service_name}${w.duration_min != null && `　${w.duration_min} 分鐘`}</p>
     ${bind && phone && html`<p>按下面的按鈕，會打開 LINE 並帶好候補碼，<b>按傳送</b>就完成綁定。</p>
     <a class="btn line" href="${chat}">用 LINE 接收通知</a>
     <p>LINE 沒有打開？請先<a href="${friend}" target="_blank" rel="noopener">加入好友 ${oa}</a>，再把候補碼貼到聊天室傳送。</p>`}
