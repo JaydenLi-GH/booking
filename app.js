@@ -1,5 +1,5 @@
-import qrcode from './qrcode.js';
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso } from './common.js';
+import qrcode from './qrcode.js?v=dff1cf63';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso } from './common.js?v=dff1cf63';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
