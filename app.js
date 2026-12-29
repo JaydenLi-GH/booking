@@ -1,5 +1,5 @@
-import qrcode from './qrcode.js?v=e0d810e1';
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partGroups } from './common.js?v=e0d810e1';
+import qrcode from './qrcode.js?v=0adf1e05';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partsSupply, partGroups } from './common.js?v=0adf1e05';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
@@ -49,7 +49,9 @@ function bookingPage(goto) {
     <p class="about" id="about"></p>
     <p class="rule"><b>最後預約時間</b>上課${before} ${cutTime()}</p>
     <div id="times"></div></section>`);
-  const about = () => show($('#about'), html`${service.description}<br>${partsPrice(service.options) != null ? partGroups(service.options).map(([g, l]) => html`<b>${g || '部位'}</b>　${l.length > 1 && l.every((x) => x.price === l[0].price) ? `每個部位 ${money(l[0].price)}` : l.map((x) => `${x.name} ${money(x.price)}`).join('、')}<br>`) : ''}${service.supply_fee > 0 && html`沒有自備耗材，每個項目加 ${money(service.supply_fee)}<br>`}<b>${service.price != null && '單堂 '}${(service.price != null || partsPrice(service.options) == null) && money(service.price)}</b>${service.pack10_price != null && html`　<span class="nw">十堂 ${money(service.pack10_price)}（每堂 ${(service.pack10_price / 10).toLocaleString('en-US')}）</span>`}`);
+  // 耗材加價和其他部位不同的，另外列出來
+  const special = () => service.options.map(partOf).filter((x) => x.supply != null && x.supply !== service.supply_fee).map((x) => `${x.group} ${x.name}加 ${money(x.supply)}`).join('、');
+  const about = () => show($('#about'), html`${service.description}<br>${partsPrice(service.options) != null ? partGroups(service.options).map(([g, l]) => html`<b>${g || '部位'}</b>　${l.length > 1 && l.every((x) => x.price === l[0].price) ? `每個部位 ${money(l[0].price)}` : l.map((x) => `${x.name} ${money(x.price)}`).join('、')}<br>`) : ''}${service.supply_fee > 0 && html`沒有自備耗材，每個項目加 ${money(service.supply_fee)}${special() && `（${special()}）`}<br>`}<b>${service.price != null && '單堂 '}${(service.price != null || partsPrice(service.options) == null) && money(service.price)}</b>${service.pack10_price != null && html`　<span class="nw">十堂 ${money(service.pack10_price)}（每堂 ${(service.pack10_price / 10).toLocaleString('en-US')}）</span>`}`);
   const durations = () => {
     const g = groups.find((x) => x.includes(service));
     show($('#durations'), g.length > 1 && html`<fieldset class="durations"><legend>選擇時間長度</legend><div class="opts">${g.map((x) => html`<label class="slot">
@@ -233,17 +235,18 @@ function openForm(d, p) {
   const both = new Set(), noSide = /背|腰|頸|脖|腹|胸/;
   const chosen = () => new FormData(form).getAll('part').map((o) => (both.has(o) ? `${o} 雙側` : o));
   let own = null; // 是否自備耗材；沒有自備時每個項目加價，雙側算兩份
-  const portions = () => chosen().reduce((n, o) => n + (o.endsWith(' 雙側') ? 2 : 1), 0);
   const showSides = () => {
     const list = new FormData(form).getAll('part').map(partOf).filter((x) => x.price != null && !noSide.test(x.name));
     const count = chosen().length, ask = count > 0 && service.supply_fee != null;
     $('#sides', dlg).hidden = !list.length && !ask;
-    show($('#sides', dlg), html`${list.map((x) => html`<fieldset class="side"><legend>${x.group} ${x.name}</legend>${[['單側', 1], ['雙側', 2]].map(([l, n]) => html`<label class="slot"><input type="radio" name="side:${x.value}" value="${n}" ${both.has(x.value) === (n === 2) ? 'checked' : ''}>${l} <small>$${x.price * n}</small></label>`)}</fieldset>`)}${ask && html`<fieldset class="side"><legend>耗材 <i>*</i></legend>${[['自備耗材', true], ['沒有自備', false]].map(([l, v]) => html`<label class="slot"><input type="radio" name="own" value="${v ? 'yes' : 'no'}" ${own === v ? 'checked' : ''}>${l}${!v && html` <small>每項 +$${service.supply_fee}</small>`}</label>`)}</fieldset>`}`);
+    show($('#sides', dlg), html`${list.map((x) => html`<fieldset class="side"><legend>${x.group} ${x.name}</legend>${[['單側', 1], ['雙側', 2]].map(([l, n]) => html`<label class="slot"><input type="radio" name="side:${x.value}" value="${n}" ${both.has(x.value) === (n === 2) ? 'checked' : ''}>${l} <small>$${x.price * n}</small></label>`)}</fieldset>`)}${ask && html`<fieldset class="side"><legend>耗材 <i>*</i></legend>${[['自備耗材', true], ['沒有自備', false]].map(([l, v]) => html`<label class="slot"><input type="radio" name="own" value="${v ? 'yes' : 'no'}" ${own === v ? 'checked' : ''}>${l}${!v && html` <small id="add"></small>`}</label>`)}</fieldset>`}`);
     $('#sides', dlg).querySelectorAll('[name=own]').forEach((r) => r.onchange = () => { own = r.value === 'yes'; showPrice(); });
     $('#sides', dlg).querySelectorAll('[name^="side:"]').forEach((r) => r.onchange = () => { both[r.value === '2' ? 'add' : 'delete'](r.name.slice(5)); showPrice(); });
   };
   const showPrice = () => {
-    const base = partsPrice(chosen()), sum = base == null ? null : base + (own === false ? portions() * (service.supply_fee || 0) : 0);
+    const base = partsPrice(chosen()), sum = base == null ? null : base + (own === false ? partsSupply(chosen(), service.supply_fee) : 0);
+    const add = $('#add', dlg);
+    if (add) add.textContent = `+$${partsSupply(chosen(), service.supply_fee)}`;
     $('#price', dlg).textContent = sum != null ? `合計 ${money(sum)}${service.supply_fee > 0 && own === null ? ' 起' : ''}` : service.price == null && partsPrice(service.options) != null ? '依部位計價' : money(service.price);
   };
   form.querySelectorAll('[name=part]').forEach((c) => c.onchange = () => { if (!c.checked) both.delete(c.value); showSides(); showPrice(); }); showPrice();

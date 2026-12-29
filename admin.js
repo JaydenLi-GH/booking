@@ -1,4 +1,4 @@
-import { $, html, show, api, rpc, today, addDays, wd, md, hm, when, money, dayOf, toIso } from './common.js?v=e0d810e1';
+import { $, html, show, api, rpc, today, addDays, wd, md, hm, when, money, dayOf, toIso } from './common.js?v=0adf1e05';
 
 const app = $('#app');
 let session = JSON.parse(localStorage.getItem('session') || 'null'), tab = 'bookings', openDay = today();
@@ -167,8 +167,8 @@ async function services() {
     <label>時長<select name="duration_min">${[...new Set([30, 60, 90, 120, s.duration_min || 60])].sort((a, b) => a - b).map((m) => html`<option value="${m}" ${m === (s.duration_min || 60) ? 'selected' : ''}>${m} 分鐘</option>`)}</select></label>
     <label>單堂價格（留空顯示「費用請洽詢」）<input name="price" type="number" min="0" step="1" value="${s.price}"></label><label>十堂總價（沒有就留空）<input name="pack10_price" type="number" min="0" step="1" value="${s.pack10_price}"></label><label>排序<input name="sort" type="number" value="${s.sort ?? rows.length + 1}"></label>
     <label class="wide">說明<textarea name="description" rows="2">${s.description}</textarea></label>
-    <label class="wide">讓客人選的部位（用頓號分開，不需要就留空。寫法：種類、空格、部位、空格、$價格，例如「白貼 腳踝 $100」）<input name="options" value="${(s.options || []).join('、')}"></label>
-    <label class="wide">沒有自備耗材時，每個項目加收多少（不需要就留空）<input name="supply_fee" type="number" min="0" step="1" value="${s.supply_fee}"></label>
+    <label class="wide">讓客人選的部位（用頓號分開，不需要就留空。寫法：種類、空格、部位、空格、$價格，例如「白貼 腳踝 $100」。耗材加價不同時寫成「白貼 膝蓋 $200+200」，代表自備 200、沒有自備再加 200）<input name="options" value="${(s.options || []).join('、')}"></label>
+    <label class="wide">沒有自備耗材時，每個項目加收多少（部位有另外寫「+金額」的除外，不需要就留空）<input name="supply_fee" type="number" min="0" step="1" value="${s.supply_fee}"></label>
     <label class="check"><input type="checkbox" name="active" ${s.active === false ? '' : 'checked'}>開放預約</label>`;
   const body = (f) => { if (!f.name.trim()) throw new Error('請填寫名稱。'); return { name: f.name.trim(), description: f.description.trim(), duration_min: +f.duration_min, price: f.price === '' ? null : +f.price, pack10_price: f.pack10_price === '' ? null : +f.pack10_price, supply_fee: f.supply_fee === '' ? null : +f.supply_fee, sort: +f.sort, options: [...new Set(f.options.split(/[、,，]/).map((x) => x.trim()).filter(Boolean))], active: !!f.active }; };
   return (el) => {
