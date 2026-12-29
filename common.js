@@ -1,4 +1,4 @@
-import { API, KEY } from './config.js?v=bec6805a';
+import { API, KEY } from './config.js?v=b4bef4c1';
 
 // html`` 會自動跳脫所有插入的文字，避免客人輸入的內容被當成程式執行
 class Safe { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -17,6 +17,7 @@ const MESSAGES = {
   BUSY: '目前預約人數較多，請稍後再試。',
   CANNOT_CANCEL: '已超過線上取消期限，或這筆預約已取消。',
   BAD_PARTS: '部位選項已更新，請重新整理頁面再選一次。',
+  SUPPLIES_REQUIRED: '請選擇是否自備耗材。',
   HAS_SLOTS: '這個時段現在有空檔了，請返回直接預約。',
   ALREADY_WAITING: '這支手機已經登記過這個時段的候補。',
   TOO_MANY_WAITING: '每人最多同時候補 5 個時段。',

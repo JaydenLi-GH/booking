@@ -1,5 +1,5 @@
-import qrcode from './qrcode.js?v=bec6805a';
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partGroups } from './common.js?v=bec6805a';
+import qrcode from './qrcode.js?v=b4bef4c1';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partGroups } from './common.js?v=b4bef4c1';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
@@ -49,7 +49,7 @@ function bookingPage(goto) {
     <p class="about" id="about"></p>
     <p class="rule"><b>最後預約時間</b>上課${before} ${cutTime()}</p>
     <div id="times"></div></section>`);
-  const about = () => show($('#about'), html`${service.description}<br>${partsPrice(service.options) != null ? partGroups(service.options).map(([g, l]) => html`<b>${g || '部位'}</b>　${l.length > 1 && l.every((x) => x.price === l[0].price) ? `每個部位 ${money(l[0].price)}` : l.map((x) => `${x.name} ${money(x.price)}`).join('、')}<br>`) : ''}<b>${service.price != null && '單堂 '}${(service.price != null || partsPrice(service.options) == null) && money(service.price)}</b>${service.pack10_price != null && html`　<span class="nw">十堂 ${money(service.pack10_price)}（每堂 ${(service.pack10_price / 10).toLocaleString('en-US')}）</span>`}`);
+  const about = () => show($('#about'), html`${service.description}<br>${partsPrice(service.options) != null ? partGroups(service.options).map(([g, l]) => html`<b>${g || '部位'}</b>　${l.length > 1 && l.every((x) => x.price === l[0].price) ? `每個部位 ${money(l[0].price)}` : l.map((x) => `${x.name} ${money(x.price)}`).join('、')}<br>`) : ''}${service.supply_fee > 0 && html`沒有自備耗材，每個項目加 ${money(service.supply_fee)}<br>`}<b>${service.price != null && '單堂 '}${(service.price != null || partsPrice(service.options) == null) && money(service.price)}</b>${service.pack10_price != null && html`　<span class="nw">十堂 ${money(service.pack10_price)}（每堂 ${(service.pack10_price / 10).toLocaleString('en-US')}）</span>`}`);
   const durations = () => {
     const g = groups.find((x) => x.includes(service));
     show($('#durations'), g.length > 1 && html`<fieldset class="durations"><legend>選擇時間長度</legend><div class="opts">${g.map((x) => html`<label class="slot">
@@ -232,15 +232,19 @@ function openForm(d, p) {
   // 選好部位後再選單側或雙側；下背這類中間的部位不用選
   const both = new Set(), noSide = /背|腰|頸|脖|腹|胸/;
   const chosen = () => new FormData(form).getAll('part').map((o) => (both.has(o) ? `${o} 雙側` : o));
+  let own = null; // 是否自備耗材；沒有自備時每個項目加價，雙側算兩份
+  const portions = () => chosen().reduce((n, o) => n + (o.endsWith(' 雙側') ? 2 : 1), 0);
   const showSides = () => {
     const list = new FormData(form).getAll('part').map(partOf).filter((x) => x.price != null && !noSide.test(x.name));
-    $('#sides', dlg).hidden = !list.length;
-    show($('#sides', dlg), html`${list.map((x) => html`<fieldset class="side"><legend>${x.group} ${x.name}</legend>${[['單側', 1], ['雙側', 2]].map(([l, n]) => html`<label class="slot"><input type="radio" name="side:${x.value}" value="${n}" ${both.has(x.value) === (n === 2) ? 'checked' : ''}>${l} <small>$${x.price * n}</small></label>`)}</fieldset>`)}`);
-    $('#sides', dlg).querySelectorAll('input').forEach((r) => r.onchange = () => { both[r.value === '2' ? 'add' : 'delete'](r.name.slice(5)); showPrice(); });
+    const count = chosen().length, ask = count > 0 && service.supply_fee != null;
+    $('#sides', dlg).hidden = !list.length && !ask;
+    show($('#sides', dlg), html`${list.map((x) => html`<fieldset class="side"><legend>${x.group} ${x.name}</legend>${[['單側', 1], ['雙側', 2]].map(([l, n]) => html`<label class="slot"><input type="radio" name="side:${x.value}" value="${n}" ${both.has(x.value) === (n === 2) ? 'checked' : ''}>${l} <small>$${x.price * n}</small></label>`)}</fieldset>`)}${ask && html`<fieldset class="side"><legend>耗材 <i>*</i></legend>${[['自備耗材', true], ['沒有自備', false]].map(([l, v]) => html`<label class="slot"><input type="radio" name="own" value="${v ? 'yes' : 'no'}" ${own === v ? 'checked' : ''}>${l}${!v && html` <small>每項 +$${service.supply_fee}</small>`}</label>`)}</fieldset>`}`);
+    $('#sides', dlg).querySelectorAll('[name=own]').forEach((r) => r.onchange = () => { own = r.value === 'yes'; showPrice(); });
+    $('#sides', dlg).querySelectorAll('[name^="side:"]').forEach((r) => r.onchange = () => { both[r.value === '2' ? 'add' : 'delete'](r.name.slice(5)); showPrice(); });
   };
   const showPrice = () => {
-    const sum = partsPrice(chosen());
-    $('#price', dlg).textContent = sum != null ? `合計 ${money(sum)}` : service.price == null && partsPrice(service.options) != null ? '依部位計價' : money(service.price);
+    const base = partsPrice(chosen()), sum = base == null ? null : base + (own === false ? portions() * (service.supply_fee || 0) : 0);
+    $('#price', dlg).textContent = sum != null ? `合計 ${money(sum)}${service.supply_fee > 0 && own === null ? ' 起' : ''}` : service.price == null && partsPrice(service.options) != null ? '依部位計價' : money(service.price);
   };
   form.querySelectorAll('[name=part]').forEach((c) => c.onchange = () => { if (!c.checked) both.delete(c.value); showSides(); showPrice(); }); showPrice();
   const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'nearest' }); };
@@ -251,11 +255,12 @@ function openForm(d, p) {
     const f = Object.fromEntries(new FormData(form));
     if (f.website) return;
     if (!picked) return fail('請選擇時段。');
+    if (chosen().length && service.supply_fee != null && own === null) return fail('請選擇是否自備耗材。');
     if (!f.name.trim()) { fail('請填寫姓名。'); return form.name.focus(); }
     if (!f.ok) return fail('請勾選同意個人資料的使用方式。');
     btn.disabled = true; btn.textContent = '預約中…';
     try {
-      const token = await rpc('create_booking', { p_service_id: service.id, p_starts_at: picked, p_name: f.name, p_phone: f.phone, p_line_id: f.line, p_note: f.note, p_consent: true, p_parts: chosen() });
+      const token = await rpc('create_booking', { p_service_id: service.id, p_starts_at: picked, p_name: f.name, p_phone: f.phone, p_line_id: f.line, p_note: f.note, p_consent: true, p_parts: chosen(), p_own_supplies: chosen().length && service.supply_fee != null ? own : null });
       sessionStorage.setItem('new', token);
       dlg.close(); location.hash = `b=${token}`;
     } catch (x) {
@@ -277,7 +282,7 @@ async function managePage(token) {
   const cal = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: `${b.service_name}（${s.display_name}）`,
     dates: `${g(b.starts_at)}/${g(b.ends_at)}`, location: `${s.location_name} ${s.address}` });
   show(main, html`<section class="ticket"><h2>${off ? '這筆預約已取消' : fresh ? '預約完成' : '你的預約'}</h2>
-    <p class="summary"><b>${when(b.starts_at, b.ends_at)}</b><br>${b.service_name}　${money(b.price)}<br>${b.parts.length > 0 && html`部位：${b.parts.join('、')}<br>`}${b.customer_name}<br>${s.location_name}，${mapLink()}</p>
+    <p class="summary"><b>${when(b.starts_at, b.ends_at)}</b><br>${b.service_name}　${money(b.price)}<br>${b.parts.length > 0 && html`部位：${b.parts.join('、')}<br>`}${b.own_supplies != null && html`耗材：${b.own_supplies ? '自備' : '沒有自備，由現場提供'}<br>`}${b.customer_name}<br>${s.location_name}，${mapLink()}</p>
     ${off ? html`<a class="btn primary" href="#">重新預約</a>` : html`
       <p>請穿好活動的運動服裝；第一次來請提早 5–10 分鐘到。</p>
       <p>請把這一頁的連結存起來，之後要查看或取消都用它。</p>

@@ -1,4 +1,4 @@
-import { $, html, show, api, rpc, today, addDays, wd, md, hm, when, money, dayOf, toIso } from './common.js?v=bec6805a';
+import { $, html, show, api, rpc, today, addDays, wd, md, hm, when, money, dayOf, toIso } from './common.js?v=b4bef4c1';
 
 const app = $('#app');
 let session = JSON.parse(localStorage.getItem('session') || 'null'), tab = 'bookings', openDay = today();
@@ -86,7 +86,7 @@ async function bookings() {
     db('services', 'order=sort.asc'), db('waitlist', `day=gte.${t}&order=day.asc,period.asc,created_at.asc`)]);
   const active = svc.filter((s) => s.active);
   const live = upcoming.filter((b) => b.status === 'confirmed');
-  const item = (b) => html`<li><div class="${b.status === 'cancelled' ? 'off' : ''}"><p><b>${when(b.starts_at, b.ends_at)}</b>　${b.service_name}${b.parts.length > 0 && `（${b.parts.join('、')}）`}</p>
+  const item = (b) => html`<li><div class="${b.status === 'cancelled' ? 'off' : ''}"><p><b>${when(b.starts_at, b.ends_at)}</b>　${b.service_name}${b.parts.length > 0 && `（${b.parts.join('、')}）`}${b.own_supplies != null && html`　<b>${b.own_supplies ? '自備耗材' : '需要準備耗材'}</b>`}${b.price != null && `　${money(b.price)}`}</p>
       <p>${b.customer_name}　${b.phone && html`<a href="tel:${b.phone}">${b.phone}</a>`}${b.line_id && html`　LINE：${b.line_id}`}</p>
       ${b.note && html`<p class="note muted">${b.note}</p>`}
       ${b.status === 'cancelled' && html`<p>${b.cancelled_by === 'customer' ? '客人取消' : '你已取消'}</p>`}</div>
@@ -168,8 +168,9 @@ async function services() {
     <label>單堂價格（留空顯示「費用請洽詢」）<input name="price" type="number" min="0" step="1" value="${s.price}"></label><label>十堂總價（沒有就留空）<input name="pack10_price" type="number" min="0" step="1" value="${s.pack10_price}"></label><label>排序<input name="sort" type="number" value="${s.sort ?? rows.length + 1}"></label>
     <label class="wide">說明<textarea name="description" rows="2">${s.description}</textarea></label>
     <label class="wide">讓客人選的部位（用頓號分開，不需要就留空。寫法：種類、空格、部位、空格、$價格，例如「白貼 腳踝 $100」）<input name="options" value="${(s.options || []).join('、')}"></label>
+    <label class="wide">沒有自備耗材時，每個項目加收多少（不需要就留空）<input name="supply_fee" type="number" min="0" step="1" value="${s.supply_fee}"></label>
     <label class="check"><input type="checkbox" name="active" ${s.active === false ? '' : 'checked'}>開放預約</label>`;
-  const body = (f) => { if (!f.name.trim()) throw new Error('請填寫名稱。'); return { name: f.name.trim(), description: f.description.trim(), duration_min: +f.duration_min, price: f.price === '' ? null : +f.price, pack10_price: f.pack10_price === '' ? null : +f.pack10_price, sort: +f.sort, options: [...new Set(f.options.split(/[、,，]/).map((x) => x.trim()).filter(Boolean))], active: !!f.active }; };
+  const body = (f) => { if (!f.name.trim()) throw new Error('請填寫名稱。'); return { name: f.name.trim(), description: f.description.trim(), duration_min: +f.duration_min, price: f.price === '' ? null : +f.price, pack10_price: f.pack10_price === '' ? null : +f.pack10_price, supply_fee: f.supply_fee === '' ? null : +f.supply_fee, sort: +f.sort, options: [...new Set(f.options.split(/[、,，]/).map((x) => x.trim()).filter(Boolean))], active: !!f.active }; };
   return (el) => {
     show(el, html`<section><h2>項目與價格</h2><p class="muted">修改後只影響新的預約。名稱完全相同的項目，在預約頁會合併成一個，讓客人自己選時間長度。</p></section>
       ${rows.map((s) => html`<section><h3>${s.name}　${s.duration_min} 分鐘</h3><form class="cols" data-id="${s.id}">${fields(s)}<button class="btn primary">儲存</button></form></section>`)}
