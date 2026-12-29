@@ -15,7 +15,7 @@ button,input,select,textarea { font:inherit; color:inherit; }
 .hero h1 { font-size:clamp(40px,8vw,68px); font-weight:800; letter-spacing:.04em; }
 .hero h1 small { font-size:.45em; font-weight:600; letter-spacing:0; white-space:nowrap; }
 .bio { margin:16px 0 0; font-size:18px; font-weight:600; } .bio span { display:block; text-wrap:balance; }
-.lead { color:#cdd5ff; font-size:clamp(16px,2.4vw,20px); margin-top:10px; } .place { margin:20px 0 0; }
+.lead { color:#cdd5ff; font-size:clamp(16px,2.4vw,20px); margin-top:10px; } .place { margin:20px 0 0; } .place a { color:inherit; text-underline-offset:3px; }
 .hero img { position:absolute; right:0; top:0; width:var(--pic); height:100%; object-fit:cover; object-position:60% 25%; }
 
 .btn { display:inline-flex; align-items:center; justify-content:center; min-height:46px; padding:8px 20px; border-radius:8px; border:1px solid transparent; background:none; cursor:pointer; text-decoration:none; font-weight:600; white-space:nowrap; }

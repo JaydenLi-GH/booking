@@ -175,7 +175,7 @@ async function services() {
 /* ---------- 設定 ---------- */
 async function settings() {
   const [s] = await db('settings', 'id=eq.1');
-  const text = [['display_name', '顯示名稱'], ['job_title', '職稱（顯示在名稱旁邊）'], ['headline', '名稱下方的介紹（用｜分開）'], ['location_name', '地點名稱'], ['address', '地址'], ['line_url', 'LINE 官方帳號連結（https:// 開頭）']];
+  const text = [['display_name', '顯示名稱'], ['job_title', '職稱（顯示在名稱旁邊）'], ['headline', '名稱下方的介紹（用｜分開）'], ['location_name', '地點名稱'], ['address', '地址'], ['map_url', 'Google 地圖連結（點地址時打開）'], ['line_url', 'LINE 官方帳號連結（https:// 開頭）']];
   const nums = [['deadline_days', '最後預約時間：上課前幾天（0 = 當天）', 0, 14], ['max_days_ahead', '最遠開放幾天內', 1, 90], ['cancel_hours', '上課前幾小時截止線上取消', 0, 168], ['buffer_min', '兩堂之間保留幾分鐘', 0, 120]];
   return (el) => {
     show(el, html`<section><h2>設定</h2><form class="cols"><label class="check wide"><input type="checkbox" name="booking_open" ${s.booking_open ? 'checked' : ''}>開放線上預約（取消勾選會暫停所有新預約）</label>
@@ -184,6 +184,7 @@ async function settings() {
       <label>時段間隔<select name="slot_step_min">${[30, 60].map((m) => html`<option value="${m}" ${m === s.slot_step_min ? 'selected' : ''}>每 ${m} 分鐘</option>`)}</select></label>
       ${text.map(([k, l]) => html`<label>${l}<input name="${k}" value="${s[k]}"></label>`)}<label class="wide">自我介紹（選填）<textarea name="bio" rows="3">${s.bio}</textarea></label><button class="btn primary">儲存</button></form></section>`);
     onSubmit($('form', el), (f) => {
+      if (f.map_url && !f.map_url.startsWith('https://')) throw new Error('地圖連結要以 https:// 開頭。');
       if (f.line_url && !f.line_url.startsWith('https://')) throw new Error('LINE 連結要以 https:// 開頭。');
       nums.forEach(([k]) => { f[k] = +f[k]; });
       return db('settings', 'id=eq.1', 'PATCH', { ...f, slot_step_min: +f.slot_step_min, booking_open: !!f.booking_open });

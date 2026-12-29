@@ -3,12 +3,17 @@ import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, mon
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
 
-// 地圖連結只用到門牌，樓層和括號說明會讓地圖找不到
+// 沒設定地圖連結時改用門牌搜尋；樓層和括號說明會讓地圖找不到
+const mapLink = () => {
+  const { address, map_url } = site.settings;
+  const url = map_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address.replace(/（.*?）|\s*\d+\s*樓/g, ''))}`;
+  return html`<a href="${url}" target="_blank" rel="noopener">${address}</a>`;
+};
 function heroAndFoot() {
   const s = site.settings;
   show($('#hero'), html`<h1>${s.display_name}${s.job_title && html` <small>${s.job_title}</small>`}</h1><p class="lead">${s.headline.split('｜').map((x, i, all) => html`<span class="nw">${x}${i < all.length - 1 && '｜'}</span><wbr>`)}</p>
-    ${s.bio && html`<p class="bio">${s.bio.split('\n').map((x) => html`<span>${x}</span>`)}</p>`}<p class="place">${s.location_name}<br>${s.address}</p>`);
-  show($('#foot'), html`<p>${s.location_name}　<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.address.replace(/（.*?）|\s*\d+\s*樓/g, ''))}" target="_blank" rel="noopener">${s.address}</a></p>
+    ${s.bio && html`<p class="bio">${s.bio.split('\n').map((x) => html`<span>${x}</span>`)}</p>`}<p class="place">${s.location_name}<br>${mapLink()}</p>`);
+  show($('#foot'), html`<p>${s.location_name}　${mapLink()}</p>
     ${s.line_url && html`<p><a href="${s.line_url}" target="_blank" rel="noopener">用 LINE 詢問</a></p>`}
     <p class="muted">本服務為運動評估與訓練，不提供醫療診斷或治療。若有急性傷害或不明疼痛，請先就醫。</p>`);
 }
@@ -149,7 +154,7 @@ async function managePage(token) {
   const cal = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: `${b.service_name}（${s.display_name}）`,
     dates: `${g(b.starts_at)}/${g(b.ends_at)}`, location: `${s.location_name} ${s.address}` });
   show(main, html`<section class="ticket"><h2>${off ? '這筆預約已取消' : fresh ? '預約完成' : '你的預約'}</h2>
-    <p class="summary"><b>${when(b.starts_at, b.ends_at)}</b><br>${b.service_name}　${money(b.price)}<br>${b.parts.length > 0 && html`部位：${b.parts.join('、')}<br>`}${b.customer_name}<br>${s.location_name}，${s.address}</p>
+    <p class="summary"><b>${when(b.starts_at, b.ends_at)}</b><br>${b.service_name}　${money(b.price)}<br>${b.parts.length > 0 && html`部位：${b.parts.join('、')}<br>`}${b.customer_name}<br>${s.location_name}，${mapLink()}</p>
     ${off ? html`<a class="btn primary" href="#">重新預約</a>` : html`
       <p>請穿好活動的運動服裝；第一次來請提早 5–10 分鐘到。</p>
       <p>請把這一頁的連結存起來，之後要查看或取消都用它。</p>
