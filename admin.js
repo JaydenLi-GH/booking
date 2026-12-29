@@ -96,10 +96,10 @@ async function bookings() {
         <div><dt>本月金額（以單堂價計算）</dt><dd>NT$ ${monthRows.reduce((a, b) => a + (b.price || 0), 0).toLocaleString('en-US')}</dd></div></dl></section>
       <section><h2>接下來</h2>${upcoming.length ? html`<ul class="list">${upcoming.map(item)}</ul>` : html`<p class="muted">還沒有預約。到「開放時段」放上空檔後，客人就能預約。</p>`}
         <p class="muted small">取消後系統不會通知客人，請自行聯絡。</p></section>
-      <section><h2>候補名單</h2><p class="muted">網站上的預約取消後，系統會在 5 分鐘內寄 Email 通知候補的人。老客戶的固定時段取消時，請到「開放時段」的「調整單一日期」加開那段時間，也會自動通知。臨時有事不能上課時，請先到「開放時段」關閉那段時間，再取消預約，才不會誤發通知。</p>
+      <section><h2>候補名單</h2><p class="muted">網站上的預約取消後，系統會在 5 分鐘內用 LINE 通知候補的人。老客戶的固定時段取消時，請到「開放時段」的「調整單一日期」加開那段時間，也會自動通知。臨時有事不能上課時，請先到「開放時段」關閉那段時間，再取消預約，才不會誤發通知。</p>
         ${waiting.some((w) => w.status !== 'cancelled') ? html`<ul class="list">${waiting.filter((w) => w.status !== 'cancelled').map((w) => { const s = svc.find((x) => x.id === w.service_id);
-          return html`<li><div><p><b>${md(w.day)}（${wd(w.day)}）${['上午', '下午', '晚上'][w.period]}</b>　${s?.name} ${s?.duration_min} 分鐘</p><p>${w.customer_name}　<a href="tel:${w.phone}">${w.phone}</a>　${w.email}</p>
-            <p class="muted">${w.status === 'notified' ? `已通知 ${md(dayOf(w.notified_at))} ${hm(w.notified_at)}` : '等候中'}</p></div><button class="btn ghost" data-wait="${w.id}">移除</button></li>`; })}</ul>` : html`<p>目前沒有人候補。</p>`}</section>
+          return html`<li><div><p><b>${md(w.day)}（${wd(w.day)}）${['上午', '下午', '晚上'][w.period]}</b>　${s?.name} ${s?.duration_min} 分鐘</p><p>${w.customer_name}　<a href="tel:${w.phone}">${w.phone}</a></p>
+            <p class="muted">${w.status === 'notified' ? (w.failed ? 'LINE 通知沒有送達，請改用電話聯絡' : `已用 LINE 通知 ${md(dayOf(w.notified_at))} ${hm(w.notified_at)}`) : w.line_user_id ? '等候中，已綁定 LINE' : '還沒綁定 LINE，收不到通知'}</p></div><button class="btn ghost" data-wait="${w.id}">移除</button></li>`; })}</ul>` : html`<p>目前沒有人候補。</p>`}</section>
       <section><h2>自己新增一筆</h2><p class="muted">客人用 LINE 或電話約的時間登記在這裡，網站就不會再開放同一時段。</p><form class="cols">
         <label>項目<select name="service">${active.map((s) => html`<option value="${s.id}">${s.name}（${s.duration_min} 分）</option>`)}</select></label>
         <label>日期<input type="date" name="day" value="${t}" required></label><label>開始${timeSelect('time', '10:00', 0, 47)}</label>
@@ -181,7 +181,7 @@ async function services() {
 /* ---------- 設定 ---------- */
 async function settings() {
   const [s] = await db('settings', 'id=eq.1');
-  const text = [['display_name', '顯示名稱'], ['job_title', '職稱（顯示在名稱旁邊）'], ['headline', '名稱下方的介紹（用｜分開）'], ['location_name', '地點名稱'], ['address', '地址'], ['map_url', 'Google 地圖連結（點地址時打開）'], ['line_url', 'LINE 官方帳號連結（https:// 開頭）']];
+  const text = [['display_name', '顯示名稱'], ['job_title', '職稱（顯示在名稱旁邊）'], ['headline', '名稱下方的介紹（用｜分開）'], ['location_name', '地點名稱'], ['address', '地址'], ['map_url', 'Google 地圖連結（點地址時打開）'], ['line_url', 'LINE 官方帳號連結（https:// 開頭）'], ['line_oa_id', 'LINE 官方帳號 ID（@ 開頭，候補通知用）']];
   const nums = [['deadline_days', '最後預約時間：上課前幾天（0 = 當天）', 0, 14], ['max_days_ahead', '最遠開放幾天內', 1, 90], ['cancel_hours', '上課前幾小時截止線上取消', 0, 168], ['buffer_min', '兩堂之間保留幾分鐘', 0, 120]];
   return (el) => {
     show(el, html`<section><h2>設定</h2><form class="cols"><label class="check wide"><input type="checkbox" name="booking_open" ${s.booking_open ? 'checked' : ''}>開放線上預約（取消勾選會暫停所有新預約）</label>
@@ -192,6 +192,8 @@ async function settings() {
     onSubmit($('form', el), (f) => {
       if (f.map_url && !f.map_url.startsWith('https://')) throw new Error('地圖連結要以 https:// 開頭。');
       if (f.line_url && !f.line_url.startsWith('https://')) throw new Error('LINE 連結要以 https:// 開頭。');
+      f.line_oa_id = f.line_oa_id.trim().toLowerCase();
+      if (f.line_oa_id && !/^@[a-z0-9._-]{2,30}$/.test(f.line_oa_id)) throw new Error('LINE 官方帳號 ID 要以 @ 開頭，例如 @123abcde。');
       nums.forEach(([k]) => { f[k] = +f[k]; });
       return db('settings', 'id=eq.1', 'PATCH', { ...f, slot_step_min: +f.slot_step_min, booking_open: !!f.booking_open });
     }, '已儲存');

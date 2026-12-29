@@ -97,7 +97,7 @@ function renderWeek(none) {
       if (!site.waitlist) return html`<td class="over">預約額滿</td>`;
       return html`<td><button class="wait" data-d="${d}" data-p="${p}" aria-label="${at}，預約額滿，可登記候補">預約額滿</button></td>`;
     })}</tr>`)}</tbody></table>
-    ${site.waitlist && html`<p class="muted small">「預約額滿」也可以點：登記候補後，有人取消時會寄 Email 通知你。</p>`}
+    ${site.waitlist && html`<p class="muted small">「預約額滿」也可以點：登記候補後，有人取消時會用 LINE 通知你。</p>`}
     ${none ? html`<p>接下來 ${site.settings.max_days_ahead} 天沒有「${service.name}」的空檔${site.settings.line_url ? '，可以用 LINE 詢問' : ''}。</p>` : !slots.length && html`<p>這週沒有空檔，請看其他週。</p>`}`);
   $('#prev').onclick = () => { week = addDays(week, -7); loadWeek(); };
   $('#next').onclick = () => { week = addDays(week, 7); loadWeek(); };
@@ -113,14 +113,13 @@ function openWait(d, p) {
   dlg.setAttribute('aria-labelledby', 'dt');
   show(dlg, html`<form novalidate>
     <header><h2 id="dt">候補通知</h2><p>${ymd(d)} 週${wd(d)} ${PERIODS[p][0]}</p><p class="muted">${service.name} <span class="nw">${service.duration_min} 分鐘</span></p></header>
-    <p class="wide">這個時段已約滿。有人取消時會寄 Email 通知你，收到後請盡快預約：同時段的候補者會一起收到通知，先完成預約的人優先。</p>
+    <p class="wide">這個時段已約滿。有人取消時會用 LINE 通知你，收到後請盡快預約：同時段的候補者會一起收到通知，先完成預約的人優先。</p>
     <label><span>姓名 <i>*</i></span><input name="name" autocomplete="name" maxlength="40" required></label>
     <label><span>手機 <i>*</i></span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0912345678" maxlength="20" required></label>
-    <label class="wide"><span>Email <i>*</i></span><input name="email" type="email" autocomplete="email" maxlength="120" required></label>
     <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
     <label class="check wide"><input type="checkbox" name="ok"><span>我同意${s.display_name}將以上資料用於候補通知與預約聯繫，並可隨時要求查詢、更正或刪除。</span></label>
     <p class="error wide" role="alert" hidden></p>
-    <div class="actions wide"><button type="button" class="btn ghost" id="close">返回</button><button class="btn primary">登記候補</button></div></form>`);
+    <div class="actions wide"><button type="button" class="btn ghost" id="close">返回</button><button class="btn primary">下一步：綁定 LINE</button></div></form>`);
   document.body.append(dlg);
   const form = $('form', dlg), err = $('.error', dlg), btn = $('.primary', dlg);
   const fail = (m) => { err.textContent = m; err.hidden = false; err.scrollIntoView({ block: 'nearest' }); };
@@ -134,25 +133,40 @@ function openWait(d, p) {
     if (!f.ok) return fail('請勾選同意個人資料的使用方式。');
     btn.disabled = true; btn.textContent = '登記中…';
     try {
-      const token = await rpc('join_waitlist', { p_service_id: service.id, p_day: d, p_period: p, p_name: f.name, p_phone: f.phone, p_email: f.email, p_consent: true });
+      const token = await rpc('join_waitlist', { p_service_id: service.id, p_day: d, p_period: p, p_name: f.name, p_phone: f.phone, p_consent: true });
       dlg.close(); location.hash = `w=${token}`;
     } catch (x) {
       if (x.raw?.includes('HAS_SLOTS')) loadWeek();
-      fail(x.message); btn.disabled = false; btn.textContent = '登記候補';
+      fail(x.message); btn.disabled = false; btn.textContent = '下一步：綁定 LINE';
     }
   };
   dlg.showModal();
+}
+// 還沒綁定時每 4 秒檢查一次，客人從 LINE 回來就會看到完成
+function watchLink(token) {
+  setTimeout(async () => {
+    if (location.hash !== `#w=${token}`) return;
+    const w = document.hidden ? null : await rpc('get_waitlist', { p_token: token }).catch(() => null);
+    if (location.hash !== `#w=${token}`) return;
+    if (w?.linked || (w && w.status !== 'waiting')) waitPage(token); else watchLink(token);
+  }, 4000);
 }
 async function waitPage(token) {
   show(main, html`<p class="muted">載入中…</p>`);
   let w;
   try { w = await rpc('get_waitlist', { p_token: token }); } catch { w = null; }
   if (!w) return show(main, html`<section><h2>找不到這筆候補</h2><p>請確認連結是否完整。</p><a class="btn primary" href="#">回預約頁</a></section>`);
-  const title = { waiting: '候補登記完成', notified: '已寄出候補通知', cancelled: '已取消候補' }[w.status];
+  const bind = w.status === 'waiting' && !w.linked, oa = site.settings.line_oa_id;
+  const title = bind ? '還差一步：綁定 LINE' : { waiting: '候補登記完成', notified: '已送出候補通知', cancelled: '已取消候補' }[w.status];
   show(main, html`<section class="ticket"><h2>${title}</h2>
     <p class="summary"><b>${ymd(w.day)}（${wd(w.day)}）${PERIODS[w.period][0]}</b><br>${w.service_name}　${w.duration_min} 分鐘</p>
-    ${w.status === 'waiting' && html`<p>有人取消時會寄 Email 通知你。候補不等於預約成功，收到通知後還要再完成預約。</p>`}
-    <div class="row"><a class="btn primary" href="#">回預約頁</a>${w.status === 'waiting' && html`<button class="btn ghost" id="leave">取消候補</button>`}</div><p class="error" role="alert" hidden></p></section>`);
+    ${bind && html`<p>用手機按下面的按鈕，會打開 LINE 並帶好候補碼，<b>按傳送</b>就完成綁定。</p>
+    <a class="btn line" href="https://line.me/R/oaMessage/${encodeURIComponent(oa)}/?${encodeURIComponent(`候補 ${w.code}`)}">用 LINE 接收通知</a>
+    <p>按鈕沒反應，或正在用電腦？請在 LINE <a href="https://line.me/R/ti/p/${encodeURIComponent(oa)}" target="_blank" rel="noopener">加入好友 ${oa}</a>，再傳送：<b class="code">候補 ${w.code}</b></p>
+    <p class="muted small">請在 24 小時內完成，否則這筆候補會自動取消。</p>`}
+    ${w.status === 'waiting' && !bind && html`<p>有人取消時會用 LINE 通知你。候補不等於預約成功，收到通知後還要再完成預約。</p>`}
+    <div class="row"><a class="btn ${bind ? 'ghost' : 'primary'}" href="#">回預約頁</a>${w.status === 'waiting' && html`<button class="btn ghost" id="leave">取消候補</button>`}</div><p class="error" role="alert" hidden></p></section>`);
+  if (bind) watchLink(token);
   const b = $('#leave');
   if (b) b.onclick = async () => {
     b.disabled = true;
