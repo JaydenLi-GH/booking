@@ -1,5 +1,5 @@
-import qrcode from './qrcode.js?v=b4bef4c1';
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partGroups } from './common.js?v=b4bef4c1';
+import qrcode from './qrcode.js?v=e0d810e1';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partGroups } from './common.js?v=e0d810e1';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
@@ -260,7 +260,7 @@ function openForm(d, p) {
     if (!f.ok) return fail('請勾選同意個人資料的使用方式。');
     btn.disabled = true; btn.textContent = '預約中…';
     try {
-      const token = await rpc('create_booking', { p_service_id: service.id, p_starts_at: picked, p_name: f.name, p_phone: f.phone, p_line_id: f.line, p_note: f.note, p_consent: true, p_parts: chosen(), p_own_supplies: chosen().length && service.supply_fee != null ? own : null });
+      const token = await rpc('create_booking', { p_service_id: service.id, p_starts_at: picked, p_name: f.name, p_phone: f.phone, p_line_id: f.line, p_note: f.note, p_consent: true, p_parts: chosen(), ...(chosen().length && service.supply_fee != null ? { p_own_supplies: own } : {}) });
       sessionStorage.setItem('new', token);
       dlg.close(); location.hash = `b=${token}`;
     } catch (x) {
