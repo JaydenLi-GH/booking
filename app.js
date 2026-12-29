@@ -1,5 +1,5 @@
-import qrcode from './qrcode.js?v=9bc9b979';
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partGroups } from './common.js?v=9bc9b979';
+import qrcode from './qrcode.js?v=b4a99c45';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partGroups } from './common.js?v=b4a99c45';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
@@ -41,7 +41,7 @@ function bookingPage(goto) {
   const before = s.deadline_days === 0 ? '當天' : s.deadline_days === 1 ? '前一天' : `前 ${s.deadline_days} 天`;
   show(main, html`<section class="book"><h2>線上預約</h2>
     <div class="services" role="radiogroup" aria-label="項目">${groups.map((g, i) => html`<label class="service">
-      <input type="radio" name="service" value="${i}" ${g.includes(service) ? 'checked' : ''}>${g[0].name}<small>${g.map((x) => x.duration_min).join('／')} 分鐘</small></label>`)}</div>
+      <input type="radio" name="service" value="${i}" ${g.includes(service) ? 'checked' : ''}>${g[0].name}<small>${partsPrice(g[0].options) != null ? '依照身體部位計價' : `${g.map((x) => x.duration_min).join('／')} 分鐘`}</small></label>`)}</div>
     <div id="durations"></div>
     <p class="about" id="about"></p>
     <p class="rule"><b>最後預約時間</b>上課${before} ${cutTime()}</p>
