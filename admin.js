@@ -1,4 +1,4 @@
-import { $, html, show, api, rpc, today, addDays, wd, md, hm, when, money, dayOf, toIso } from './common.js?v=0adf1e05';
+import { $, html, show, api, rpc, today, addDays, wd, md, hm, when, money, dayOf, toIso } from './common.js?v=f8b20546';
 
 const app = $('#app');
 let session = JSON.parse(localStorage.getItem('session') || 'null'), tab = 'bookings', openDay = today();
@@ -189,7 +189,7 @@ async function settings() {
       <label>最後預約時間：幾點截止${timeSelect('deadline_time', t5(s.deadline_time), 0, 47)}</label>
       ${nums.map(([k, l, a, b]) => html`<label>${l}<input type="number" name="${k}" min="${a}" max="${b}" required value="${s[k]}"></label>`)}
       <label>時段間隔<select name="slot_step_min">${[30, 60].map((m) => html`<option value="${m}" ${m === s.slot_step_min ? 'selected' : ''}>每 ${m} 分鐘</option>`)}</select></label>
-      ${text.map(([k, l]) => html`<label>${l}<input name="${k}" value="${s[k]}"></label>`)}<label class="wide">自我介紹（選填）<textarea name="bio" rows="3">${s.bio}</textarea></label><button class="btn primary">儲存</button></form></section>`);
+      ${text.map(([k, l]) => html`<label>${l}<input name="${k}" value="${s[k]}"></label>`)}<label class="wide">自我介紹（選填）<textarea name="bio" rows="3">${s.bio}</textarea></label><label class="wide">關於我：學歷、證照、經歷（「# 」開頭是標題，「> 」開頭是大字的一句話，其餘每行一項；空格開頭的會接在上一項下面）<textarea name="profile" rows="16" maxlength="5000">${s.profile}</textarea></label><button class="btn primary">儲存</button></form></section>`);
     onSubmit($('form', el), (f) => {
       if (f.map_url && !f.map_url.startsWith('https://')) throw new Error('地圖連結要以 https:// 開頭。');
       if (f.line_url && !f.line_url.startsWith('https://')) throw new Error('LINE 連結要以 https:// 開頭。');

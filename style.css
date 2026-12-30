@@ -9,6 +9,15 @@ a { color:var(--navy); } section { padding:36px 0 0; scroll-margin-top:0; }
 button,input,select,textarea { font:inherit; color:inherit; }
 :focus-visible { outline:3px solid var(--green); outline-offset:2px; }
 
+html { scroll-padding-top:56px; }
+.top { position:sticky; top:0; z-index:5; background:var(--deep); color:#fff; } .top .wrap { display:flex; align-items:center; gap:8px; min-height:56px; }
+.top a { color:#fff; text-decoration:none; font-weight:600; padding:10px 8px; } .top #brand { margin-right:auto; padding-left:0; font-size:18px; font-weight:800; }
+.top .go { background:var(--green); color:var(--deep); padding:7px 16px; border-radius:8px; }
+.profile .quote { font-size:clamp(21px,3.4vw,30px); font-weight:700; line-height:1.5; color:var(--navy); margin-bottom:8px; text-wrap:balance; }
+.groups { columns:2; column-gap:48px; margin-bottom:28px; } .groups > div { break-inside:avoid; padding-top:20px; }
+.groups h3 { margin:0 0 8px; padding-bottom:8px; border-bottom:2px solid var(--navy); font-size:19px; color:var(--navy); } .groups ul { margin:0; padding:0; list-style:none; } .groups li { padding:7px 0; border-bottom:1px solid var(--line); line-height:1.6; }
+.groups li small { display:block; color:var(--muted); font-size:15px; }
+.book { min-height:calc(100svh - 56px); }
 .hero { background:var(--navy); color:#fff; overflow:hidden; }
 .hero-in { --pic:min(38vw,300px); position:relative; display:flex; min-height:360px; }
 .hero-text { padding:56px 0; align-self:center; width:calc(100% - var(--pic) - 20px); }
@@ -76,6 +85,7 @@ input:not([type=checkbox],[type=radio]),select,textarea { width:100%; min-height
 
 @media (max-width:700px) {
   .hero-text { padding:32px 0; } .hero h1 { font-size:34px; letter-spacing:0; } .hero h1 small { font-size:16px; } .bio { font-size:16px; } .hero-in { --pic:34vw; min-height:270px; } .hero-text { width:calc(100% - var(--pic) - 8px); } .wrap { width:calc(100% - 32px); }
+  .groups { columns:1; } .profile .btn { width:100%; }
   .service { flex:1 1 100%; justify-content:space-between; }
   .week thead th { font-size:14px; } .week thead span { font-size:12px; } .week tbody th { font-size:14px; } .week tbody td { height:84px; padding:4px 2px; }
   .pill { width:100%; min-height:48px; padding:0; font-size:13px; border-radius:10px; }

@@ -1,5 +1,5 @@
-import qrcode from './qrcode.js?v=0adf1e05';
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partsSupply, partGroups } from './common.js?v=0adf1e05';
+import qrcode from './qrcode.js?v=f8b20546';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partsSupply, partGroups } from './common.js?v=f8b20546';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
@@ -10,10 +10,24 @@ const mapLink = () => {
   const url = map_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address.replace(/（.*?）|\s*\d+\s*樓/g, ''))}`;
   return html`<a href="${url}" target="_blank" rel="noopener">${address}</a>`;
 };
+// 「關於我」：「> 」是主張，「# 」是標題，其餘每行一個項目，空格開頭接在上一項下面（後台設定可改）
+function aboutMe() {
+  const raw = (site.settings.profile || '').split('\n').filter((x) => x.trim()), lines = raw.map((x) => x.trim()), groups = [];
+  for (const [i, x] of lines.entries()) {
+    if (x.startsWith('#')) groups.push([x.replace(/^#+\s*/, ''), []]);
+    else if (!x.startsWith('>')) { if (!groups.length) groups.push(['', []]); const l = groups.at(-1)[1]; /^\s/.test(raw[i]) && l.length ? l.at(-1).push(x) : l.push([x]); }
+  }
+  const quote = lines.filter((x) => x.startsWith('>')).map((x) => x.replace(/^>\s*/, ''));
+  show($('#about'), lines.length > 0 && html`<h2>關於我</h2>${quote.map((x) => html`<p class="quote">${x}</p>`)}
+    <div class="groups">${groups.map(([t, l]) => html`<div>${t && html`<h3>${t}</h3>`}<ul>${l.map(([x, ...more]) => html`<li>${x}${more.map((m) => html`<small>${m}</small>`)}</li>`)}</ul></div>`)}</div>
+    <a class="btn primary" href="#book">查看空檔，線上預約</a>`);
+}
 function heroAndFoot() {
   const s = site.settings;
   show($('#hero'), html`<h1>${s.display_name}${s.job_title && html` <small>${s.job_title}</small>`}</h1><p class="lead">${s.headline.split('｜').map((x, i, all) => html`<span class="nw">${x}${i < all.length - 1 && '｜'}</span><wbr>`)}</p>
     ${s.bio && html`<p class="bio">${s.bio.split('\n').map((x) => html`<span>${x}</span>`)}</p>`}<p class="place">${s.location_name}<br>${mapLink()}</p>`);
+  $('#brand').textContent = s.display_name;
+  aboutMe();
   show($('#foot'), html`<p>${s.location_name}　${mapLink()}</p>
     ${s.line_url && html`<p><a href="${s.line_url}" target="_blank" rel="noopener">用 LINE 詢問</a></p>`}
     <p class="muted">本服務為運動評估與訓練，不提供醫療診斷或治療。若有急性傷害或不明疼痛，請先就醫。</p>`);
@@ -35,23 +49,23 @@ const byPart = () => partsPrice(service.options) != null;
 function bookingPage(goto) {
   const s = site.settings;
   if (!s.booking_open || !site.services.length) {
-    return show(main, html`<section><h2>目前暫停線上預約</h2><p>請稍後再回來查看${s.line_url ? '，或用 LINE 詢問' : ''}。</p></section>`);
+    return show(main, html`<section id="book"><h2>目前暫停線上預約</h2><p>請稍後再回來查看${s.line_url ? '，或用 LINE 詢問' : ''}。</p></section>`);
   }
   if (goto) service = site.services.find((x) => x.id === goto.s);
   service ??= site.services[0];
   // 同名的項目合併成一個，讓客人再選時間長度
   const groups = [...site.services.reduce((m, x) => m.set(x.name, [...(m.get(x.name) || []), x]), new Map()).values()];
   const before = s.deadline_days === 0 ? '當天' : s.deadline_days === 1 ? '前一天' : `前 ${s.deadline_days} 天`;
-  show(main, html`<section class="book"><h2>線上預約</h2>
+  show(main, html`<section class="book" id="book"><h2>線上預約</h2>
     <div class="services" role="radiogroup" aria-label="項目">${groups.map((g, i) => html`<label class="service">
       <input type="radio" name="service" value="${i}" ${g.includes(service) ? 'checked' : ''}>${g[0].name}<small>${partsPrice(g[0].options) != null ? '依照身體部位計價' : `${g.map((x) => x.duration_min).join('／')} 分鐘`}</small></label>`)}</div>
     <div id="durations"></div>
-    <p class="about" id="about"></p>
+    <p class="about" id="info"></p>
     <p class="rule"><b>最後預約時間</b>上課${before} ${cutTime()}</p>
     <div id="times"></div></section>`);
   // 耗材加價和其他部位不同的，另外列出來
   const special = () => service.options.map(partOf).filter((x) => x.supply != null && x.supply !== service.supply_fee).map((x) => `${x.group} ${x.name}加 ${money(x.supply)}`).join('、');
-  const about = () => show($('#about'), html`${service.description}<br>${partsPrice(service.options) != null ? partGroups(service.options).map(([g, l]) => html`<b>${g || '部位'}</b>　${l.length > 1 && l.every((x) => x.price === l[0].price) ? `每個部位 ${money(l[0].price)}` : l.map((x) => `${x.name} ${money(x.price)}`).join('、')}<br>`) : ''}${service.supply_fee > 0 && html`沒有自備耗材，每個項目加 ${money(service.supply_fee)}${special() && `（${special()}）`}<br>`}<b>${service.price != null && '單堂 '}${(service.price != null || partsPrice(service.options) == null) && money(service.price)}</b>${service.pack10_price != null && html`　<span class="nw">十堂 ${money(service.pack10_price)}（每堂 ${(service.pack10_price / 10).toLocaleString('en-US')}）</span>`}`);
+  const about = () => show($('#info'), html`${service.description}<br>${partsPrice(service.options) != null ? partGroups(service.options).map(([g, l]) => html`<b>${g || '部位'}</b>　${l.length > 1 && l.every((x) => x.price === l[0].price) ? `每個部位 ${money(l[0].price)}` : l.map((x) => `${x.name} ${money(x.price)}`).join('、')}<br>`) : ''}${service.supply_fee > 0 && html`沒有自備耗材，每個項目加 ${money(service.supply_fee)}${special() && `（${special()}）`}<br>`}<b>${service.price != null && '單堂 '}${(service.price != null || partsPrice(service.options) == null) && money(service.price)}</b>${service.pack10_price != null && html`　<span class="nw">十堂 ${money(service.pack10_price)}（每堂 ${(service.pack10_price / 10).toLocaleString('en-US')}）</span>`}`);
   const durations = () => {
     const g = groups.find((x) => x.includes(service));
     show($('#durations'), g.length > 1 && html`<fieldset class="durations"><legend>選擇時間長度</legend><div class="opts">${g.map((x) => html`<label class="slot">
@@ -308,12 +322,20 @@ async function managePage(token) {
 
 function route() {
   const token = location.hash.match(/^#b=([0-9a-f-]{36})$/i)?.[1];
-  loadId++; $('dialog')?.close();
+  const wasHome = $('#book', main);
+  $('dialog')?.close();
   const wait = location.hash.match(/^#w=([0-9a-f-]{36})$/i)?.[1];
   const go = location.hash.match(/^#go=(\d{4}-\d\d-\d\d)\.([0-2])\.(\d+)$/);
+  const home = !token && !wait;
+  // 查看預約、候補時不顯示自我介紹
+  $('#about').hidden = !home || !site.settings.profile;
+  // 已經在首頁時，選單只捲動，不重設客人選好的項目
+  const jump = () => { const id = location.hash.slice(1); if (id === 'about' || id === 'book') $(`#${id}`).scrollIntoView(); };
+  if (home && !go && wasHome) return jump();
+  loadId++;
   if (token) { managePage(token); scrollTo(0, 0); }
   else if (wait) { waitPage(wait); scrollTo(0, 0); }
-  else bookingPage(go && { d: go[1], p: +go[2], s: +go[3] });
+  else { bookingPage(go && { d: go[1], p: +go[2], s: +go[3] }); go ? $('#book').scrollIntoView() : jump(); }
 }
 async function start() {
   try { site = await rpc('get_site'); heroAndFoot(); addEventListener('hashchange', route); route(); }
