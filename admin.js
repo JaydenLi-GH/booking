@@ -1,4 +1,4 @@
-import { $, html, show, api, rpc, today, addDays, wd, md, hm, when, money, dayOf, toIso } from './common.js?v=194bb682';
+import { $, html, show, api, rpc, today, addDays, wd, md, hm, when, money, dayOf, toIso } from './common.js?v=6ce91878';
 
 const app = $('#app');
 let session = JSON.parse(localStorage.getItem('session') || 'null'), tab = 'bookings', openDay = today();
@@ -120,13 +120,15 @@ async function bookings() {
 
 /* ---------- 開放時段 ---------- */
 async function hours() {
-  const [weekly, ex, svc] = await Promise.all([db('weekly_hours', 'order=weekday.asc,start_time.asc'),
-    db('date_exceptions', `day=gte.${today()}&order=day.asc,start_time.asc`), db('services', 'active=eq.true&order=duration_min.asc&limit=1')]);
+  const [weekly, ex, svc, [{ off_days: off }]] = await Promise.all([db('weekly_hours', 'order=weekday.asc,start_time.asc'),
+    db('date_exceptions', `day=gte.${today()}&order=day.asc,start_time.asc`), db('services', 'active=eq.true&order=duration_min.asc&limit=1'), db('settings', 'id=eq.1')]);
   return (el) => {
     show(el, html`<section><h2>每週固定時段</h2><p class="muted">每週都會自動開放，客人看得到也約得到。</p>
         ${weekly.length ? html`<ul class="list">${weekly.map((w) => html`<li><p><b>星期${'日一二三四五六'[w.weekday]}</b>　${t5(w.start_time)}–${t5(w.end_time)}</p><button class="btn ghost" data-weekly="${w.id}">刪除</button></li>`)}</ul>` : html`<p>還沒有固定時段。</p>`}
         <h3>新增固定時段</h3><form id="weekly" class="row"><label>星期<select name="weekday">${[1, 2, 3, 4, 5, 6, 0].map((d) => html`<option value="${d}">星期${'日一二三四五六'[d]}</option>`)}</select></label>
         <label>從${timeSelect('start', '18:00', 0, 47)}</label><label>到${timeSelect('end', '21:00', 1)}</label><button class="btn primary">新增</button></form></section>
+      <section><h2>固定休息日</h2><p class="muted">勾選的日子在網站上顯示「休息」，不能預約也不能候補。臨時要開放某一天，用下面的「加開這段」。</p>
+        <form id="off" class="row">${[1, 2, 3, 4, 5, 6, 0].map((d) => html`<label class="check"><input type="checkbox" name="d${d}" ${off.includes(d) ? 'checked' : ''}>星期${'日一二三四五六'[d]}</label>`)}<button class="btn primary">儲存</button></form></section>
       <section><h2>調整單一日期</h2><form id="single" class="row"><label>日期<input type="date" name="day" min="${today()}" value="${openDay}" required></label>
         <label>從${timeSelect('start', '10:00', 0, 47)}</label><label>到${timeSelect('end', '12:00', 1)}</label>
         <button class="btn primary">加開這段</button><button type="button" class="btn ghost" id="close">關閉這段</button><button type="button" class="btn ghost" id="closeday">整天不開放</button></form>
@@ -135,6 +137,11 @@ async function hours() {
     el.querySelectorAll('[data-weekly]').forEach((b) => twice(b, '確定刪除', () => act(() => db('weekly_hours', `id=eq.${b.dataset.weekly}`, 'DELETE'), '已刪除，已成立的預約不受影響')));
     el.querySelectorAll('[data-ex]').forEach((b) => b.onclick = () => act(() => db('date_exceptions', `id=eq.${b.dataset.ex}`, 'DELETE'), '已復原'));
     onSubmit($('#weekly'), (f) => db('weekly_hours', '', 'POST', { weekday: +f.weekday, ...range(f) }), '已開放');
+    onSubmit($('#off'), (f) => {
+      const days = [0, 1, 2, 3, 4, 5, 6].filter((d) => f[`d${d}`]), busy = days.filter((d) => weekly.some((w) => w.weekday === d));
+      if (busy.length) throw new Error(`星期${busy.map((d) => '日一二三四五六'[d]).join('、')}還有每週固定時段，請先刪除再設為休息日。`);
+      return db('settings', 'id=eq.1', 'PATCH', { off_days: days });
+    }, '已儲存');
     const form = $('#single'), data = () => { const f = Object.fromEntries(new FormData(form)); if (!f.day) throw new Error('請選擇日期。'); return f; };
     const add = (kind) => async () => { const f = data(); await db('date_exceptions', '', 'POST', { day: f.day, kind, ...range(f) }); };
     onSubmit(form, add('open'), '已加開');

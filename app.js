@@ -1,5 +1,5 @@
-import qrcode from './qrcode.js?v=194bb682';
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partsSupply, partGroups } from './common.js?v=194bb682';
+import qrcode from './qrcode.js?v=6ce91878';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partsSupply, partGroups } from './common.js?v=6ce91878';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
@@ -112,6 +112,7 @@ function renderWeek(none) {
       const n = inCell(d, p).length, at = `${md(d)} 週${wd(d)} ${label}`;
       if (n) return html`<td><button class="pill" data-d="${d}" data-p="${p}" aria-label="${at}，${n} 個時段可預約">可預約</button></td>`;
       if (d < today() || d > lastDay()) return html`<td></td>`;
+      if (site.settings.off_days?.includes(weekday(d))) return html`<td class="over">休息</td>`;
       if (closed(d)) return html`<td class="over">已截止</td>`;
       // 沒開放的時段是固定留給老客戶的，所以一律是額滿
       if (!site.waitlist) return html`<td class="over">預約額滿</td>`;
