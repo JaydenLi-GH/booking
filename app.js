@@ -1,5 +1,5 @@
-import qrcode from './qrcode.js?v=f8b20546';
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partsSupply, partGroups } from './common.js?v=f8b20546';
+import qrcode from './qrcode.js?v=194bb682';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partsSupply, partGroups } from './common.js?v=194bb682';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
@@ -18,7 +18,7 @@ function aboutMe() {
     else if (!x.startsWith('>')) { if (!groups.length) groups.push(['', []]); const l = groups.at(-1)[1]; /^\s/.test(raw[i]) && l.length ? l.at(-1).push(x) : l.push([x]); }
   }
   const quote = lines.filter((x) => x.startsWith('>')).map((x) => x.replace(/^>\s*/, ''));
-  show($('#about'), lines.length > 0 && html`<h2>關於我</h2>${quote.map((x) => html`<p class="quote">${x}</p>`)}
+  show($('#profile'), lines.length > 0 && html`<h2>關於我</h2>${quote.map((x) => html`<p class="quote">${x}</p>`)}
     <div class="groups">${groups.map(([t, l]) => html`<div>${t && html`<h3>${t}</h3>`}<ul>${l.map(([x, ...more]) => html`<li>${x}${more.map((m) => html`<small>${m}</small>`)}</li>`)}</ul></div>`)}</div>
     <a class="btn primary" href="#book">查看空檔，線上預約</a>`);
 }
@@ -328,7 +328,7 @@ function route() {
   const go = location.hash.match(/^#go=(\d{4}-\d\d-\d\d)\.([0-2])\.(\d+)$/);
   const home = !token && !wait;
   // 查看預約、候補時不顯示自我介紹
-  $('#about').hidden = !home || !site.settings.profile;
+  $('#profile').hidden = !home || !site.settings.profile;
   // 已經在首頁時，選單只捲動，不重設客人選好的項目
   const jump = () => { const id = location.hash.slice(1); if (id === 'about' || id === 'book') $(`#${id}`).scrollIntoView(); };
   if (home && !go && wasHome) return jump();
