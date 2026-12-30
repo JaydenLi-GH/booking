@@ -1,4 +1,4 @@
-import { API, KEY } from './config.js?v=6ce91878';
+import { API, KEY } from './config.js?v=0d4ff551';
 
 // html`` 會自動跳脫所有插入的文字，避免客人輸入的內容被當成程式執行
 class Safe { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -22,6 +22,12 @@ const MESSAGES = {
   ALREADY_WAITING: '這支手機已經登記過這個時段的候補。',
   TOO_MANY_WAITING: '每人最多同時候補 5 個時段。',
   WAITLIST_CLOSED: '這個時段已截止，無法再候補。',
+  BAD_EVENT: '請填寫比賽或活動名稱。',
+  BAD_DATES: '請確認比賽日期：從今天起一年內，結束日不能早於開始日，最長 31 天。',
+  BAD_LOCATION: '請填寫比賽地點。',
+  BAD_TEAM_SIZE: '隊伍人數請填 1 到 500。',
+  TOO_MANY_REQUESTS: '這支手機今天已經登記 3 筆，請明天再試。',
+  EVENT_CLOSED: '目前暫停線上預約，請稍後再試。',
   SERVICE_NOT_FOUND: '這個項目目前沒有開放，請重新整理頁面。',
   bookings_no_overlap: '這段時間已有其他預約。',
   'Invalid login credentials': 'Email 或密碼不正確。',

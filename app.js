@@ -1,5 +1,5 @@
-import qrcode from './qrcode.js?v=6ce91878';
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partsSupply, partGroups } from './common.js?v=6ce91878';
+import qrcode from './qrcode.js?v=0d4ff551';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partsSupply, partGroups } from './common.js?v=0d4ff551';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
@@ -58,7 +58,7 @@ function bookingPage(goto) {
   const before = s.deadline_days === 0 ? '當天' : s.deadline_days === 1 ? '前一天' : `前 ${s.deadline_days} 天`;
   show(main, html`<section class="book" id="book"><h2>線上預約</h2>
     <div class="services" role="radiogroup" aria-label="項目">${groups.map((g, i) => html`<label class="service">
-      <input type="radio" name="service" value="${i}" ${g.includes(service) ? 'checked' : ''}>${g[0].name}<small>${partsPrice(g[0].options) != null ? '依照身體部位計價' : `${g.map((x) => x.duration_min).join('／')} 分鐘`}</small></label>`)}</div>
+      <input type="radio" name="service" value="${i}" ${g.includes(service) ? 'checked' : ''}>${g[0].name}<small>${partsPrice(g[0].options) != null ? '依照身體部位計價' : `${g.map((x) => x.duration_min).join('／')} 分鐘`}</small></label>`)}<label class="service"><input type="radio" name="service" value="event">${EVENT}<small>依隊伍人數，費用詳談</small></label></div>
     <div id="durations"></div>
     <p class="about" id="info"></p>
     <p class="rule"><b>最後預約時間</b>上課${before} ${cutTime()}</p>
@@ -75,6 +75,10 @@ function bookingPage(goto) {
     }));
   };
   main.querySelectorAll('[name=service]').forEach((r) => r.addEventListener('change', () => {
+    const event = r.value === 'event';
+    $('.rule', main).hidden = event;
+    show($('#times'), '');
+    if (event) return eventForm();
     [service] = groups[+r.value]; durations(); about(); loadWeek(true);
   }));
   durations();
@@ -83,6 +87,49 @@ function bookingPage(goto) {
   if (!goto) return loadWeek(true);
   week = monday(goto.d);
   loadWeek().then(() => (inCell(goto.d, goto.p).length ? openForm(goto.d, goto.p) : site.waitlist && !closed(goto.d) && openWait(goto.d, goto.p)));
+}
+
+/* ---------- 比賽隨隊防護：登記需求，費用另外談 ---------- */
+const EVENT = '比賽隨隊防護';
+function eventForm() {
+  const s = site.settings, box = $('#times');
+  loadId++; box.removeAttribute('aria-busy');
+  show($('#durations'), '');
+  show($('#info'), html`比賽期間隨隊防護，包含賽前貼紮、場邊處置與賽後恢復。<br><b>費用依隊伍人數有所不同，費用詳談。</b><br>送出需求後，${s.display_name}會主動聯絡你確認內容與報價，雙方談妥才算預約成立。`);
+  show(box, html`<form class="event" novalidate>
+    <label class="wide"><span>比賽或活動名稱 <i>*</i></span><input name="event" maxlength="80"></label>
+    <label><span>開始日期 <i>*</i></span><input name="start" type="date" min="${today()}" max="${addDays(today(), 366)}"></label>
+    <label><span>結束日期（只有一天可不填）</span><input name="end" type="date" min="${today()}" max="${addDays(today(), 396)}"></label>
+    <label><span>比賽地點 <i>*</i></span><input name="place" maxlength="120" placeholder="縣市與場館"></label>
+    <label><span>隊伍人數 <i>*</i></span><input name="size" type="number" inputmode="numeric" min="1" max="500" placeholder="例如 15"></label>
+    <label><span>聯絡人姓名 <i>*</i></span><input name="name" autocomplete="name" maxlength="40"></label>
+    <label><span>手機 <i>*</i></span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0912345678" maxlength="20"></label>
+    <label class="wide">LINE ID（選填）<input name="line" maxlength="60" autocapitalize="off"></label>
+    <label class="wide">運動項目、每天時間或其他需求（選填）<textarea name="note" maxlength="500" rows="3"></textarea></label>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <label class="check wide"><input type="checkbox" name="ok"><span>我同意${s.display_name}將以上資料用於聯繫、報價與防護規劃，並可隨時要求查詢、更正或刪除。</span></label>
+    <p class="error wide" role="alert" hidden></p>
+    <button class="btn primary wide">送出需求</button></form>`);
+  const form = $('form', box), err = $('.error', box), btn = $('.primary', box);
+  form.start.onchange = () => { form.end.min = form.start.value || today(); };
+  form.onsubmit = async (e) => {
+    e.preventDefault(); err.hidden = true;
+    const f = Object.fromEntries(new FormData(form));
+    const fail = (m, k) => { err.textContent = m; err.hidden = false; k ? form[k].focus() : err.scrollIntoView({ block: 'nearest' }); };
+    if (f.website) return;
+    for (const [k, l] of [['event', '比賽或活動名稱'], ['start', '開始日期'], ['place', '比賽地點'], ['size', '隊伍人數'], ['name', '聯絡人姓名'], ['phone', '手機']])
+      if (!f[k].trim()) return fail(`請填寫${l}。`, k);
+    if (!Number.isInteger(+f.size)) return fail('隊伍人數請填整數。', 'size');
+    if (!f.ok) return fail('請勾選同意個人資料的使用方式。');
+    btn.disabled = true; btn.textContent = '送出中…';
+    try {
+      await rpc('create_event_request', { p_event: f.event, p_start: f.start, p_end: f.end || null, p_location: f.place, p_team_size: +f.size, p_name: f.name, p_phone: f.phone, p_line_id: f.line, p_note: f.note, p_consent: true });
+      if (!form.isConnected) return;
+      show(box, html`<div class="ticket" id="sent" tabindex="-1"><h3>需求已送出</h3><p class="summary"><b>${f.event}</b><br>${ymd(f.start)}${f.end && f.end !== f.start && ` – ${ymd(f.end)}`}<br>${f.place}<br>隊伍 ${+f.size} 人<br>${f.name}　${f.phone}</p>
+        <p>${s.display_name}會用電話${f.line && '或 LINE '}聯絡你，討論內容與費用。談妥後才算預約成立。</p></div>`);
+      $('#sent').focus(); $('#book').scrollIntoView();
+    } catch (x) { fail(x.message); btn.disabled = false; btn.textContent = '送出需求'; }
+  };
 }
 
 async function loadWeek(seek) {

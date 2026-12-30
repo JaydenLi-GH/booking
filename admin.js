@@ -1,4 +1,4 @@
-import { $, html, show, api, rpc, today, addDays, wd, md, hm, when, money, dayOf, toIso } from './common.js?v=6ce91878';
+import { $, html, show, api, rpc, today, addDays, wd, md, hm, when, money, dayOf, toIso } from './common.js?v=0d4ff551';
 
 const app = $('#app');
 let session = JSON.parse(localStorage.getItem('session') || 'null'), tab = 'bookings', openDay = today();
@@ -79,11 +79,12 @@ const range = (f) => { if (f.end <= f.start) throw new Error('結束時間要晚
 /* ---------- 預約 ---------- */
 async function bookings() {
   const t = today(), month = t.slice(0, 7), next = addDays(month + '-28', 5).slice(0, 7);
-  const [upcoming, past, monthRows, svc, waiting] = await Promise.all([
+  const [upcoming, past, monthRows, svc, waiting, events] = await Promise.all([
     db('bookings', `ends_at=gte.${new Date().toISOString()}&order=starts_at.asc`),
     db('bookings', `ends_at=lt.${new Date().toISOString()}&order=starts_at.desc&limit=30`),
     db('bookings', `status=eq.confirmed&starts_at=gte.${encodeURIComponent(toIso(month + '-01', '00:00'))}&starts_at=lt.${encodeURIComponent(toIso(next + '-01', '00:00'))}`),
-    db('services', 'order=sort.asc'), db('waitlist', `day=gte.${t}&order=day.asc,period.asc,created_at.asc`)]);
+    db('services', 'order=sort.asc'), db('waitlist', `day=gte.${t}&order=day.asc,period.asc,created_at.asc`),
+    db('event_requests', `end_day=gte.${t}&order=start_day.asc,created_at.asc`)]);
   const active = svc.filter((s) => s.active);
   const live = upcoming.filter((b) => b.status === 'confirmed');
   const item = (b) => html`<li><div class="${b.status === 'cancelled' ? 'off' : ''}"><p><b>${when(b.starts_at, b.ends_at)}</b>　${b.service_name}${b.parts.length > 0 && `（${b.parts.join('、')}）`}${b.own_supplies != null && html`　<b>${b.own_supplies ? '自備耗材' : '需要準備耗材'}</b>`}${b.price != null && `　${money(b.price)}`}</p>
@@ -96,6 +97,10 @@ async function bookings() {
         <div><dt>本月金額（以單堂價計算）</dt><dd>NT$ ${monthRows.reduce((a, b) => a + (b.price || 0), 0).toLocaleString('en-US')}</dd></div></dl></section>
       <section><h2>接下來</h2>${upcoming.length ? html`<ul class="list">${upcoming.map(item)}</ul>` : html`<p class="muted">還沒有預約。到「開放時段」放上空檔後，客人就能預約。</p>`}
         <p class="muted small">取消後系統不會通知客人，請自行聯絡。</p></section>
+      <section><h2>比賽隨隊防護需求</h2><p class="muted">費用請直接和對方談。談妥後，如果會佔用平常的上課時段，請到「開放時段」關閉那幾天。</p>
+        ${events.length ? html`<ul class="list">${events.map((r) => html`<li><div><p><b>${md(r.start_day)}（${wd(r.start_day)}）${r.end_day !== r.start_day && `–${md(r.end_day)}（${wd(r.end_day)}）`}</b>　${r.event_name}　隊伍 ${r.team_size} 人</p>
+          <p>${r.location}</p><p>${r.contact_name}　<a href="tel:${r.phone}">${r.phone}</a>${r.line_id && `　LINE：${r.line_id}`}</p>${r.note && html`<p class="note muted">${r.note}</p>`}<p class="muted">${r.status === 'new' ? '尚未聯絡' : '已聯絡'}</p></div>
+          <div class="row"><button class="btn ghost" data-ev="${r.id}" data-to="${r.status === 'new' ? 'contacted' : 'new'}">${r.status === 'new' ? '標示已聯絡' : '改回未聯絡'}</button><button class="btn ghost" data-evdel="${r.id}">刪除</button></div></li>`)}</ul>` : html`<p>目前沒有隨隊需求。</p>`}</section>
       <section><h2>候補名單</h2><p class="muted">網站上的預約取消後，系統會在 5 分鐘內用 LINE 通知候補的人。老客戶的固定時段取消時，請到「開放時段」的「調整單一日期」加開那段時間，也會自動通知。臨時有事不能上課時，請先到「開放時段」關閉那段時間，再取消預約，才不會誤發通知。</p>
         ${waiting.some((w) => w.status !== 'cancelled') ? html`<ul class="list">${waiting.filter((w) => w.status !== 'cancelled').map((w) => { const s = svc.find((x) => x.id === w.service_id);
           return html`<li><div><p><b>${md(w.day)}（${wd(w.day)}）${['上午', '下午', '晚上'][w.period]}</b>　${s?.name} ${s?.duration_min} 分鐘</p><p>${w.customer_name}　<a href="tel:${w.phone}">${w.phone}</a></p>
@@ -107,6 +112,8 @@ async function bookings() {
       ${past.length ? html`<section><h2>最近結束</h2><ul class="list">${past.map(item)}</ul></section>` : ''}`);
     el.querySelectorAll('[data-cancel]').forEach((b) => twice(b, '確定取消', () => act(() => db('bookings', `id=eq.${b.dataset.cancel}`, 'PATCH',
       { status: 'cancelled', cancelled_at: new Date().toISOString(), cancelled_by: 'admin' }), '已取消，時段重新開放')));
+    el.querySelectorAll('[data-ev]').forEach((b) => b.onclick = () => act(() => db('event_requests', `id=eq.${b.dataset.ev}`, 'PATCH', { status: b.dataset.to }), '已更新'));
+    el.querySelectorAll('[data-evdel]').forEach((b) => twice(b, '確定刪除', () => act(() => db('event_requests', `id=eq.${b.dataset.evdel}`, 'DELETE'), '已刪除')));
     el.querySelectorAll('[data-wait]').forEach((b) => twice(b, '確定移除', () => act(() => db('waitlist', `id=eq.${b.dataset.wait}`, 'DELETE'), '已移除')));
     onSubmit($('form', el), async (f) => {
       const s = svc.find((x) => x.id === +f.service); if (!s) throw new Error('請先新增並啟用一個項目。');
