@@ -1,4 +1,4 @@
-import { API, KEY } from './config.js?v=0d4ff551';
+import { API, KEY } from './config.js?v=0644612d';
 
 // html`` 會自動跳脫所有插入的文字，避免客人輸入的內容被當成程式執行
 class Safe { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -13,7 +13,7 @@ const MESSAGES = {
   BAD_PHONE: '手機號碼格式不對，請填 09 開頭的 10 碼。',
   BAD_NAME: '請填寫姓名。',
   TOO_LONG: '填寫的內容太長，請縮短一些。',
-  TOO_MANY_BOOKINGS: '這支手機已有 2 筆還沒上課的預約，完成或取消後才能再約。',
+  TOO_MANY_BOOKINGS: '這支手機已有 2 筆還沒上課的預約，完成或取消後才能再約。可到上方「查詢預約」查看。',
   BUSY: '目前預約人數較多，請稍後再試。',
   CANNOT_CANCEL: '已超過線上取消期限，或這筆預約已取消。',
   BAD_PARTS: '部位選項已更新，請重新整理頁面再選一次。',
@@ -27,6 +27,7 @@ const MESSAGES = {
   BAD_LOCATION: '請填寫比賽地點。',
   BAD_TEAM_SIZE: '隊伍人數請填 1 到 500。',
   TOO_MANY_REQUESTS: '這支手機今天已經登記 3 筆，請明天再試。',
+  TOO_MANY_LOOKUPS: '查詢次數過多，請一小時後再試，或直接使用預約完成時的連結。',
   EVENT_CLOSED: '目前暫停線上預約，請稍後再試。',
   SERVICE_NOT_FOUND: '這個項目目前沒有開放，請重新整理頁面。',
   bookings_no_overlap: '這段時間已有其他預約。',

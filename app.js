@@ -1,5 +1,5 @@
-import qrcode from './qrcode.js?v=0d4ff551';
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partsSupply, partGroups } from './common.js?v=0d4ff551';
+import qrcode from './qrcode.js?v=0644612d';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partsSupply, partGroups } from './common.js?v=0644612d';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
@@ -49,7 +49,7 @@ const byPart = () => partsPrice(service.options) != null;
 function bookingPage(goto) {
   const s = site.settings;
   if (!s.booking_open || !site.services.length) {
-    return show(main, html`<section id="book"><h2>目前暫停線上預約</h2><p>請稍後再回來查看${s.line_url ? '，或用 LINE 詢問' : ''}。</p></section>`);
+    return show(main, html`<section id="book"><h2>目前暫停線上預約</h2><p>請稍後再回來查看${s.line_url ? '，或用 LINE 詢問' : ''}。</p><p><a href="#find">查詢／取消預約</a></p></section>`);
   }
   if (goto) service = site.services.find((x) => x.id === goto.s);
   service ??= site.services[0];
@@ -62,7 +62,8 @@ function bookingPage(goto) {
     <div id="durations"></div>
     <p class="about" id="info"></p>
     <p class="rule"><b>最後預約時間</b>上課${before} ${cutTime()}</p>
-    <div id="times"></div></section>`);
+    <div id="times"></div>
+    <p class="muted">已經預約了？<a href="#find">查詢／取消預約</a></p></section>`);
   // 耗材加價和其他部位不同的，另外列出來
   const special = () => service.options.map(partOf).filter((x) => x.supply != null && x.supply !== service.supply_fee).map((x) => `${x.group} ${x.name}加 ${money(x.supply)}`).join('、');
   const about = () => show($('#info'), html`${service.description}<br>${partsPrice(service.options) != null ? partGroups(service.options).map(([g, l]) => html`<b>${g || '部位'}</b>　${l.length > 1 && l.every((x) => x.price === l[0].price) ? `每個部位 ${money(l[0].price)}` : l.map((x) => `${x.name} ${money(x.price)}`).join('、')}<br>`) : ''}${service.supply_fee > 0 && html`沒有自備耗材，每個項目加 ${money(service.supply_fee)}${special() && `（${special()}）`}<br>`}<b>${service.price != null && '單堂 '}${(service.price != null || partsPrice(service.options) == null) && money(service.price)}</b>${service.pack10_price != null && html`　<span class="nw">十堂 ${money(service.pack10_price)}（每堂 ${(service.pack10_price / 10).toLocaleString('en-US')}）</span>`}`);
@@ -336,12 +337,40 @@ function openForm(d, p) {
   dlg.showModal();
 }
 
+/* ---------- 查詢預約：沒存連結時用手機和姓名找回 ---------- */
+function findPage() {
+  const s = site.settings;
+  show(main, html`<section id="find"><h2>查詢／取消預約</h2>
+    <p>請填寫預約時留的手機和姓名，會列出還沒上課的預約。上課 ${s.cancel_hours} 小時前可以自行取消。</p>
+    <form class="event" novalidate>
+      <label><span>手機 <i>*</i></span><input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0912345678" maxlength="20"></label>
+      <label><span>姓名 <i>*</i></span><input name="name" autocomplete="name" maxlength="40"></label>
+      <p class="error wide" role="alert" hidden></p>
+      <button class="btn primary wide">查詢</button></form>
+    <div id="found" aria-live="polite"></div></section>`);
+  const form = $('form', main), err = $('.error', form), btn = $('.primary', form), box = $('#found');
+  form.onsubmit = async (e) => {
+    e.preventDefault(); err.hidden = true; show(box, '');
+    const fail = (m, k) => { err.textContent = m; err.hidden = false; if (k) form[k].focus(); };
+    const phone = form.phone.value, name = form.elements.name.value;
+    if (!phone.trim()) return fail('請填寫手機。', 'phone');
+    if (!name.trim()) return fail('請填寫姓名。', 'name');
+    btn.disabled = true; btn.textContent = '查詢中…';
+    try {
+      const list = await rpc('find_bookings', { p_phone: phone, p_name: name });
+      show(box, list.length ? html`<h3>還沒上課的預約</h3><ul class="found">${list.map((b) => html`<li><span><b>${when(b.starts_at, b.ends_at)}</b><br>${b.service_name}</span><a class="btn ghost" href="#b=${b.token}">查看／取消</a></li>`)}</ul>`
+        : html`<p><b>查不到還沒上課的預約。</b><br>請確認手機和姓名與預約時填的相同；已上課或已取消的不會列出。</p>`);
+    } catch (x) { fail(x.message); }
+    btn.disabled = false; btn.textContent = '查詢';
+  };
+}
+
 /* ---------- 我的預約 ---------- */
 async function managePage(token) {
   show(main, html`<p class="muted">載入中…</p>`);
   let b;
   try { b = await rpc('get_booking', { p_token: token }); } catch { b = null; }
-  if (!b) return show(main, html`<section><h2>找不到這筆預約</h2><p>請確認連結是否完整。</p><a class="btn primary" href="#">重新預約</a></section>`);
+  if (!b) return show(main, html`<section><h2>找不到這筆預約</h2><p>請確認連結是否完整，或用手機和姓名查詢。</p><a class="btn primary" href="#find">查詢預約</a></section>`);
   const s = site.settings, fresh = sessionStorage.getItem('new') === token, off = b.status === 'cancelled';
   const g = (t) => new Date(t).toISOString().replace(/[-:]|\.\d+/g, '');
   const cal = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: `${b.service_name}（${s.display_name}）`,
@@ -350,7 +379,7 @@ async function managePage(token) {
     <p class="summary"><b>${when(b.starts_at, b.ends_at)}</b><br>${b.service_name}　${money(b.price)}<br>${b.parts.length > 0 && html`部位：${b.parts.join('、')}<br>`}${b.own_supplies != null && html`耗材：${b.own_supplies ? '自備' : '沒有自備，由現場提供'}<br>`}${b.customer_name}<br>${s.location_name}，${mapLink()}</p>
     ${off ? html`<a class="btn primary" href="#">重新預約</a>` : html`
       <p>請穿好活動的運動服裝；第一次來請提早 5–10 分鐘到。</p>
-      <p>請把這一頁的連結存起來，之後要查看或取消都用它。</p>
+      <p>請把這一頁的連結存起來，之後可以用它查看或取消；忘了存，也能從上方「查詢預約」找回。</p>
       <div class="row"><button class="btn primary" id="copy">複製連結</button><a class="btn ghost" href="${cal}" target="_blank" rel="noopener">加入 Google 日曆</a></div>
       ${b.can_cancel ? html`<button class="btn text" id="cancel">取消預約</button>`
         : html`<p class="muted">已超過線上取消期限，如需更動請直接聯絡${s.display_name}。</p>`}
@@ -374,14 +403,16 @@ function route() {
   $('dialog')?.close();
   const wait = location.hash.match(/^#w=([0-9a-f-]{36})$/i)?.[1];
   const go = location.hash.match(/^#go=(\d{4}-\d\d-\d\d)\.([0-2])\.(\d+)$/);
-  const home = !token && !wait;
-  // 查看預約、候補時不顯示自我介紹
+  const find = location.hash === '#find', home = !token && !wait && !find;
+  // 查詢、查看預約與候補時不顯示照片和自我介紹
+  $('#about').hidden = !home;
   $('#profile').hidden = !home || !site.settings.profile;
   // 已經在首頁時，選單只捲動，不重設客人選好的項目
   const jump = () => { const id = location.hash.slice(1); if (id === 'about' || id === 'book') $(`#${id}`).scrollIntoView(); };
   if (home && !go && wasHome) return jump();
   loadId++;
   if (token) { managePage(token); scrollTo(0, 0); }
+  else if (find) { findPage(); scrollTo(0, 0); }
   else if (wait) { waitPage(wait); scrollTo(0, 0); }
   else { bookingPage(go && { d: go[1], p: +go[2], s: +go[3] }); go ? $('#book').scrollIntoView() : jump(); }
 }
