@@ -1,5 +1,5 @@
-import qrcode from './qrcode.js?v=d9a2ce8e';
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partsSupply, partGroups } from './common.js?v=d9a2ce8e';
+import qrcode from './qrcode.js?v=2e930ab0';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partsSupply, partGroups } from './common.js?v=2e930ab0';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
@@ -11,6 +11,12 @@ const mapLink = () => {
   return html`<a href="${url}" target="_blank" rel="noopener">${address}</a>`;
 };
 // 「關於我」：「> 」是主張，「# 」是標題，第一個標題前的文字是介紹段落，其餘每行一個項目，空格開頭接在上一項下面（後台設定可改）
+// 項目後面可以加官網網址和圖片檔名：「證照名稱 https://… cert.jpg」，點名稱或圖片會開官網
+function item(x) {
+  const [, text, url, img] = x.match(/^(.*?)(?:\s+(https:\/\/\S+))?(?:\s+([\w-]+\.(?:jpg|png)))?$/);
+  const pic = img && html`<img src="${img}" alt="${text}證書" loading="lazy">`;
+  return url ? html`<a href="${url}" target="_blank" rel="noopener">${text}${pic}</a>` : html`${text}${pic}`;
+}
 function aboutMe() {
   const raw = (site.settings.profile || '').split('\n').filter((x) => x.trim()), lines = raw.map((x) => x.trim()), groups = [], intro = [];
   for (const [i, x] of lines.entries()) {
@@ -19,7 +25,7 @@ function aboutMe() {
   }
   const quote = lines.filter((x) => x.startsWith('>')).map((x) => x.replace(/^>\s*/, ''));
   show($('#profile'), lines.length > 0 && html`<h2>關於我</h2>${quote.map((x) => html`<p class="quote">${x}</p>`)}${intro.map((x) => html`<p class="intro">${x}</p>`)}
-    <div class="groups">${groups.map(([t, l]) => html`<div>${t && html`<h3>${t}</h3>`}<ul>${l.map(([x, ...more]) => html`<li>${x}${more.map((m) => html`<small>${m}</small>`)}</li>`)}</ul></div>`)}</div>
+    <div class="groups">${groups.map(([t, l]) => html`<div>${t && html`<h3>${t}</h3>`}<ul>${l.map(([x, ...more]) => html`<li>${item(x)}${more.map((m) => html`<small>${m}</small>`)}</li>`)}</ul></div>`)}</div>
     <a class="btn primary" href="#book">查看空檔，線上預約</a>`);
 }
 function heroAndFoot() {

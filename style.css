@@ -17,6 +17,7 @@ html { scroll-padding-top:56px; }
 .profile .intro { max-width:42em; margin:12px 0 0; font-size:17px; line-height:1.8; }
 .groups { columns:2; column-gap:48px; margin-bottom:28px; } .groups > div { break-inside:avoid; padding-top:20px; }
 .groups h3 { margin:0 0 8px; padding-bottom:8px; border-bottom:2px solid var(--navy); font-size:19px; color:var(--navy); } .groups ul { margin:0; padding:0; list-style:none; } .groups li { padding:7px 0; border-bottom:1px solid var(--line); line-height:1.6; }
+.groups li img { display:block; width:100%; height:auto; margin:10px 0 4px; border:1px solid var(--line); border-radius:8px; }
 .groups li small { display:block; color:var(--muted); font-size:15px; }
 .book { min-height:calc(100svh - 56px); }
 .hero { background:var(--navy); color:#fff; overflow:hidden; }

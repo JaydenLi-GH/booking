@@ -1,4 +1,4 @@
-import { API, KEY } from './config.js?v=d9a2ce8e';
+import { API, KEY } from './config.js?v=2e930ab0';
 
 // html`` 會自動跳脫所有插入的文字，避免客人輸入的內容被當成程式執行
 class Safe { constructor(s) { this.s = s; } toString() { return this.s; } }
