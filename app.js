@@ -1,5 +1,5 @@
-import qrcode from './qrcode.js?v=0644612d';
-import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partsSupply, partGroups } from './common.js?v=0644612d';
+import qrcode from './qrcode.js?v=d9a2ce8e';
+import { $, html, show, rpc, today, addDays, wd, weekday, md, hm, ymd, when, money, dayOf, toIso, part as partOf, partsPrice, partsSupply, partGroups } from './common.js?v=d9a2ce8e';
 
 const main = $('#main');
 let site, service, week, slots = [], picked, loadId = 0;
@@ -10,15 +10,15 @@ const mapLink = () => {
   const url = map_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address.replace(/（.*?）|\s*\d+\s*樓/g, ''))}`;
   return html`<a href="${url}" target="_blank" rel="noopener">${address}</a>`;
 };
-// 「關於我」：「> 」是主張，「# 」是標題，其餘每行一個項目，空格開頭接在上一項下面（後台設定可改）
+// 「關於我」：「> 」是主張，「# 」是標題，第一個標題前的文字是介紹段落，其餘每行一個項目，空格開頭接在上一項下面（後台設定可改）
 function aboutMe() {
-  const raw = (site.settings.profile || '').split('\n').filter((x) => x.trim()), lines = raw.map((x) => x.trim()), groups = [];
+  const raw = (site.settings.profile || '').split('\n').filter((x) => x.trim()), lines = raw.map((x) => x.trim()), groups = [], intro = [];
   for (const [i, x] of lines.entries()) {
     if (x.startsWith('#')) groups.push([x.replace(/^#+\s*/, ''), []]);
-    else if (!x.startsWith('>')) { if (!groups.length) groups.push(['', []]); const l = groups.at(-1)[1]; /^\s/.test(raw[i]) && l.length ? l.at(-1).push(x) : l.push([x]); }
+    else if (!x.startsWith('>')) { if (!groups.length) { intro.push(x); continue; } const l = groups.at(-1)[1]; /^\s/.test(raw[i]) && l.length ? l.at(-1).push(x) : l.push([x]); }
   }
   const quote = lines.filter((x) => x.startsWith('>')).map((x) => x.replace(/^>\s*/, ''));
-  show($('#profile'), lines.length > 0 && html`<h2>關於我</h2>${quote.map((x) => html`<p class="quote">${x}</p>`)}
+  show($('#profile'), lines.length > 0 && html`<h2>關於我</h2>${quote.map((x) => html`<p class="quote">${x}</p>`)}${intro.map((x) => html`<p class="intro">${x}</p>`)}
     <div class="groups">${groups.map(([t, l]) => html`<div>${t && html`<h3>${t}</h3>`}<ul>${l.map(([x, ...more]) => html`<li>${x}${more.map((m) => html`<small>${m}</small>`)}</li>`)}</ul></div>`)}</div>
     <a class="btn primary" href="#book">查看空檔，線上預約</a>`);
 }
